@@ -1,5 +1,6 @@
 package com.aischema;
 
+import com.aischema.ErrorHandling.AppException;
 import com.google.genai.Client;
 import com.google.genai.types.Content;
 import com.google.genai.types.GenerateContentConfig;
@@ -9,7 +10,6 @@ import com.google.genai.types.Part;
 import com.google.genai.types.Schema;
 import com.google.genai.types.Type;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,6 +17,8 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /**
@@ -36,22 +38,27 @@ public class GeminiService {
     private Client client;
 
     /**
-     * Initializes settings and loads the system prompt once at startup (without requiring an API key yet).
+     * Initializes settings and loads the system prompt from the classpath at startup.
      */
     public GeminiService(
-            @Value("${gemini.api-key:}") String apiKey,
-            @Value("${gemini.model:gemini-3.5-flash}") String model,
-            @Value("${gemini.timeout-seconds:30}") int timeoutSeconds
+            @Value("${gemini.api-key}") String apiKey,
+            @Value("${gemini.model}") String model,
+            @Value("${gemini.timeout-seconds}") int timeoutSeconds,
+            @Value("classpath:system_prompt.txt") Resource systemPromptResource
     ) {
         this.apiKey = apiKey;
         this.model = model;
         this.timeoutSeconds = timeoutSeconds;
-        this.systemPrompt = loadSystemPrompt();
+        try {
+            this.systemPrompt = systemPromptResource.getContentAsString(StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to read system_prompt.txt", e);
+        }
         this.responseSchema = buildResponseSchema();
     }
 
     /**
-     * Sends the formatted prompt (and any previous validation errors) to Gemini and returns raw JSON text.
+     * Sends the formatted prompt and any previous errors to Gemini and returns raw JSON text.
      */
     public String generateSchemaJson(String formattedPrompt, List<String> previousErrors) {
         Client activeClient = getOrCreateClient();
@@ -65,50 +72,37 @@ public class GeminiService {
                 .httpOptions(HttpOptions.builder().timeout(timeoutSeconds * 1000).build())
                 .build();
 
+        String text;
         try {
             GenerateContentResponse response = activeClient.models.generateContent(model, userContent, config);
-            String text = response == null ? null : response.text();
-            if (text == null || text.isBlank()) {
-                log.error("Gemini returned an empty response for model {}", model);
-                throw new ErrorHandling.GeminiCallError("The AI service returned an empty response. Please try again.");
-            }
-            return text;
-        } catch (ErrorHandling.GeminiCallError e) {
-            throw e;
+            text = response == null ? null : response.text();
         } catch (Exception e) {
             log.error("Gemini API call failed: {}", e.getMessage(), e);
-            throw new ErrorHandling.GeminiCallError("The AI service is busy or unavailable. Please try again in a moment.");
+            throw new AppException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "The AI service is busy or unavailable. Please try again in a moment.");
         }
+
+        if (text == null || text.isBlank()) {
+            log.error("Gemini returned an empty response for model {}", model);
+            throw new AppException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "The AI service returned an empty response. Please try again.");
+        }
+        return text;
     }
 
     /**
-     * Lazily creates and caches the Gemini client, failing with a friendly ConfigError if the key is missing.
+     * Lazily creates and caches the Gemini client, failing if the API key is missing.
      */
     private synchronized Client getOrCreateClient() {
         if (client != null) {
             return client;
         }
         if (apiKey == null || apiKey.isBlank()) {
-            throw new ErrorHandling.ConfigError(
-                    "The server is missing its Gemini API key. Please check the .env file."
-            );
+            throw new AppException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "The server is missing its Gemini API key. Please check the .env file.");
         }
         client = Client.builder().apiKey(apiKey.trim()).build();
         return client;
-    }
-
-    /**
-     * Loads system_prompt.txt from the classpath once during service construction.
-     */
-    private String loadSystemPrompt() {
-        try (InputStream stream = getClass().getResourceAsStream("/system_prompt.txt")) {
-            if (stream == null) {
-                throw new IllegalStateException("system_prompt.txt not found on classpath");
-            }
-            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            throw new IllegalStateException("Failed to read system_prompt.txt", e);
-        }
     }
 
     /**

@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Schema-to-Database — Phase 1</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            max-width: 900px;
+            margin: 2rem auto;
+            padding: 0 1rem;
+            color: #1f2937;
+            background: #f9fafb;
+        }
+        h1 {
+            margin-bottom: 0.25rem;
+        }
+        p.subtitle {
+            color: #4b5563;
+            margin-top: 0;
+        }
+        label {
+            display: block;
+            font-weight: 600;
+            margin: 1rem 0 0.4rem;
+        }
+        textarea {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 0.75rem;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            font-size: 0.95rem;
+            background: #fff;
+        }
+        #promptInput {
+            min-height: 90px;
+            font-family: inherit;
+        }
+        #schemaOutput {
+            min-height: 360px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 0.875rem;
+        }
+        button {
+            margin-top: 0.75rem;
+            padding: 0.6rem 1.2rem;
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: #fff;
+            background: #2563eb;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+        button:disabled {
+            background: #9ca3af;
+            cursor: not-allowed;
+        }
+        #statusBox {
+            margin-top: 1rem;
+            padding: 0.75rem 1rem;
+            border-radius: 6px;
+            display: none;
+        }
+        #statusBox.info {
+            display: block;
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            color: #1e40af;
+        }
+        #statusBox.success {
+            display: block;
+            background: #ecfdf5;
+            border: 1px solid #a7f3d0;
+            color: #065f46;
+        }
+        #statusBox.error {
+            display: block;
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #991b1b;
+        }
+        #statusBox ul {
+            margin: 0.5rem 0 0;
+            padding-left: 1.25rem;
+        }
+    </style>
+</head>
+<body>
+    <h1>Prompt-to-Schema Generator (Phase 1)</h1>
+    <p class="subtitle">Describe your application in plain English, generate a JSON database schema, edit if needed, then validate and freeze it.</p>
+
+    <label for="promptInput">Application Description</label>
+    <textarea id="promptInput" placeholder="An order management system with customers and orders"></textarea>
+    <button id="generateBtn" type="button">Generate Schema</button>
+
+    <div id="statusBox" role="status" aria-live="polite">
+        <div id="statusMessage"></div>
+        <ul id="errorList"></ul>
+    </div>
+
+    <label for="schemaOutput">Generated Schema (Editable JSON)</label>
+    <textarea id="schemaOutput" spellcheck="false" placeholder="Generated JSON schema will appear here..."></textarea>
+    <button id="freezeBtn" type="button">Validate and Freeze</button>
+
+    <script>
+        const promptInput = document.getElementById("promptInput");
+        const schemaOutput = document.getElementById("schemaOutput");
+        const generateBtn = document.getElementById("generateBtn");
+        const freezeBtn = document.getElementById("freezeBtn");
+        const statusBox = document.getElementById("statusBox");
+        const statusMessage = document.getElementById("statusMessage");
+        const errorList = document.getElementById("errorList");
+
+        function setBusy(busy) {
+            generateBtn.disabled = busy;
+            freezeBtn.disabled = busy;
+        }
+
+        function showStatus(type, message, errors) {
+            statusBox.className = type;
+            statusMessage.textContent = message;
+            errorList.textContent = "";
+
+            if (Array.isArray(errors) && errors.length > 0) {
+                for (const err of errors) {
+                    const li = document.createElement("li");
+                    li.textContent = err;
+                    errorList.appendChild(li);
+                }
+            }
+        }
+
+        generateBtn.addEventListener("click", async () => {
+            setBusy(true);
+            showStatus("info", "Generating\u2026", []);
+
+            try {
+                const response = await fetch("/generate-schema", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ prompt: promptInput.value })
+                });
+
+                const data = await response.json().catch(() => ({}));
+
+                if (!response.ok) {
+                    showStatus("error", data.detail || "Failed to generate schema.", data.errors);
+                    return;
+                }
+
+                schemaOutput.value = JSON.stringify(data.schema, null, 2);
+                showStatus("success", "Schema generated and validated. Review or edit below, then click Validate and Freeze.", []);
+            } catch (err) {
+                showStatus("error", "Could not reach the server. Please make sure the backend is running.", []);
+            } finally {
+                setBusy(false);
+            }
+        });
+
+        freezeBtn.addEventListener("click", async () => {
+            let parsedSchema;
+            try {
+                parsedSchema = JSON.parse(schemaOutput.value);
+            } catch (err) {
+                showStatus("error", "The JSON in the editor is not valid JSON. Please fix syntax errors before freezing.", []);
+                return;
+            }
+
+            setBusy(true);
+            showStatus("info", "Validating and freezing\u2026", []);
+
+            try {
+                const response = await fetch("/freeze-schema", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ schema_data: parsedSchema })
+                });
+
+                const data = await response.json().catch(() => ({}));
+
+                if (!response.ok) {
+                    showStatus("error", data.detail || "Schema validation failed.", data.errors);
+                    return;
+                }
+
+                showStatus("success", data.message || "Schema frozen successfully.", []);
+            } catch (err) {
+                showStatus("error", "Could not reach the server. Please make sure the backend is running.", []);
+            } finally {
+                setBusy(false);
+            }
+        });
+    </script>
+</body>
+</html>

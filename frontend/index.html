@@ -133,30 +133,34 @@
             }
         }
 
-        generateBtn.addEventListener("click", async () => {
+        async function postJson(url, payload, fallbackError) {
             setBusy(true);
-            showStatus("info", "Generating\u2026", []);
-
             try {
-                const response = await fetch("/generate-schema", {
+                const res = await fetch(url, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ prompt: promptInput.value })
+                    body: JSON.stringify(payload)
                 });
-
-                const data = await response.json().catch(() => ({}));
-
-                if (!response.ok) {
-                    showStatus("error", data.detail || "Failed to generate schema.", data.errors);
-                    return;
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    showStatus("error", data.detail || fallbackError, data.errors);
+                    return null;
                 }
-
-                schemaOutput.value = JSON.stringify(data.schema, null, 2);
-                showStatus("success", "Schema generated and validated. Review or edit below, then click Validate and Freeze.", []);
-            } catch (err) {
-                showStatus("error", "Could not reach the server. Please make sure the backend is running.", []);
+                return data;
+            } catch {
+                showStatus("error", "Could not reach the server. Please make sure the backend is running.");
+                return null;
             } finally {
                 setBusy(false);
+            }
+        }
+
+        generateBtn.addEventListener("click", async () => {
+            showStatus("info", "Generating\u2026");
+            const data = await postJson("/generate-schema", { prompt: promptInput.value }, "Failed to generate schema.");
+            if (data) {
+                schemaOutput.value = JSON.stringify(data.schema, null, 2);
+                showStatus("success", "Schema generated and validated. Review or edit below, then click Validate and Freeze.");
             }
         });
 
@@ -164,33 +168,14 @@
             let parsedSchema;
             try {
                 parsedSchema = JSON.parse(schemaOutput.value);
-            } catch (err) {
-                showStatus("error", "The JSON in the editor is not valid JSON. Please fix syntax errors before freezing.", []);
+            } catch {
+                showStatus("error", "The JSON in the editor is not valid JSON. Please fix syntax errors before freezing.");
                 return;
             }
-
-            setBusy(true);
-            showStatus("info", "Validating and freezing\u2026", []);
-
-            try {
-                const response = await fetch("/freeze-schema", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ schema_data: parsedSchema })
-                });
-
-                const data = await response.json().catch(() => ({}));
-
-                if (!response.ok) {
-                    showStatus("error", data.detail || "Schema validation failed.", data.errors);
-                    return;
-                }
-
-                showStatus("success", data.message || "Schema frozen successfully.", []);
-            } catch (err) {
-                showStatus("error", "Could not reach the server. Please make sure the backend is running.", []);
-            } finally {
-                setBusy(false);
+            showStatus("info", "Validating and freezing\u2026");
+            const data = await postJson("/freeze-schema", { schema_data: parsedSchema }, "Schema validation failed.");
+            if (data) {
+                showStatus("success", data.message || "Schema frozen successfully.");
             }
         });
     </script>

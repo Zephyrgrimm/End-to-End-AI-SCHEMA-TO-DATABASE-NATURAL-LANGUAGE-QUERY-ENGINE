@@ -1,7 +1,6 @@
 package com.aischema;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import tools.jackson.core.util.DefaultIndenter;
@@ -20,16 +19,7 @@ public record SchemaDefinition(
     /**
      * Allowed SQL column data types supported by the schema generator.
      */
-    public enum ColumnType {
-        INTEGER,
-        BIGINT,
-        VARCHAR,
-        TEXT,
-        NUMERIC,
-        BOOLEAN,
-        DATE,
-        TIMESTAMP
-    }
+    public enum ColumnType { INTEGER, BIGINT, VARCHAR, TEXT, NUMERIC, BOOLEAN, DATE, TIMESTAMP }
 
     /**
      * Represents a single database table and its ordered list of columns.
@@ -95,18 +85,12 @@ public record SchemaDefinition(
      * scale) set to null.
      */
     public SchemaDefinition clearUnusedSizes() {
-        List<Table> cleanedTables = new ArrayList<>();
-        for (Table table : tables) {
-            List<Column> cleanedColumns = new ArrayList<>();
-            for (Column col : table.columns()) {
-                Integer length = col.type() == ColumnType.VARCHAR ? col.length() : null;
-                Integer precision = col.type() == ColumnType.NUMERIC ? col.precision() : null;
-                Integer scale = col.type() == ColumnType.NUMERIC ? col.scale() : null;
-                cleanedColumns.add(new Column(col.name(), col.type(), length, precision, scale,
-                        col.primaryKey(), col.nullable(), col.unique(), col.foreignKey(), col.allowedValues()));
-            }
-            cleanedTables.add(new Table(table.name(), cleanedColumns));
-        }
+        var cleanedTables = tables.stream().map(t -> new Table(t.name(), t.columns().stream().map(c -> new Column(
+                c.name(), c.type(),
+                c.type() == ColumnType.VARCHAR ? c.length() : null,
+                c.type() == ColumnType.NUMERIC ? c.precision() : null,
+                c.type() == ColumnType.NUMERIC ? c.scale() : null,
+                c.primaryKey(), c.nullable(), c.unique(), c.foreignKey(), c.allowedValues())).toList())).toList();
         return new SchemaDefinition(cleanedTables);
     }
 }

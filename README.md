@@ -1,12 +1,12 @@
 # AI Schema-to-Database — Phase 1: Prompt-to-Schema Generator
 
-Phase 1 converts a plain-English application description into a validated relational database schema in JSON format using Google Gemini, lets you review and edit the JSON in a simple web page, and freezes the validated schema to `schema/frozen_schema.json` for later phases.
+Phase 1 converts a plain-English application description into a validated relational database schema in JSON format using the Groq API, lets you review and edit the JSON in a simple web page, and freezes the validated schema to `schema/frozen_schema.json` for later phases.
 
 ## Prerequisites
 
 - **Java 27** (or **Java 25 LTS**) JDK installed and on your `PATH`.
 - Maven is **not** required — the Maven Wrapper (`mvnw` / `mvnw.cmd`) is included in `backend/`.
-- A **Google Gemini API key**.
+- A **Groq API key** (create one at [https://console.groq.com/keys](https://console.groq.com/keys)).
 
 ## Setup
 
@@ -14,7 +14,8 @@ Phase 1 converts a plain-English application description into a validated relati
    ```bash
    cp .env.example .env
    ```
-2. Open `.env` and replace `your_key_here` with your real `GEMINI_API_KEY`.
+2. Open `.env` and replace `your_key_here` with your real `GROQ_API_KEY`.
+   - The default model (`GROQ_MODEL`) is `openai/gpt-oss-120b` and can be changed in `.env` (for example to `openai/gpt-oss-20b`) without code changes.
 
 ## Run
 
@@ -35,7 +36,7 @@ Then open [http://localhost:8080](http://localhost:8080) in your browser.
 
 ## How It Works
 
-1. **Generate:** Enter an app description and click **Generate Schema**. The backend cleans the input, calls Gemini with structured output, validates the schema, and automatically retries if validation errors occur.
+1. **Generate:** Enter an app description and click **Generate Schema**. The backend cleans the input, calls Groq with strict structured output, validates the schema, and automatically retries if validation errors occur.
 2. **Edit:** Review or edit the returned JSON directly in the text area.
 3. **Validate & Freeze:** Click **Validate and Freeze**. The backend re-validates the edited JSON and writes it to `schema/frozen_schema.json`.
 
@@ -47,13 +48,13 @@ ai-schema-to-db/
 │   ├── src/main/java/com/aischema/
 │   │   ├── SchemaApplication.java    # Spring Boot entry point
 │   │   ├── SchemaController.java     # REST endpoints and workflow coordinator
-│   │   ├── GeminiService.java        # Gemini client and structured JSON caller
+│   │   ├── GroqService.java          # Groq HTTP client and structured JSON caller
 │   │   ├── Validator.java            # Input cleaning and schema validation rules
 │   │   ├── SchemaDefinition.java     # Schema Java records and JSON helpers
-│   │   └── ErrorHandling.java        # Custom exceptions and global JSON error handler
+│   │   └── ErrorHandling.java        # Custom exception and global JSON error handler
 │   ├── src/main/resources/
-│   │   ├── application.properties    # Spring, Gemini, and static resource settings
-│   │   └── system_prompt.txt         # System prompt / JSON guidance for Gemini
+│   │   ├── application.properties    # Spring, Groq, and static resource settings
+│   │   └── system_prompt.txt         # System prompt / JSON guidance for the AI model
 │   ├── .mvn/ + mvnw + mvnw.cmd       # Maven Wrapper
 │   └── pom.xml                       # Maven build configuration
 ├── frontend/

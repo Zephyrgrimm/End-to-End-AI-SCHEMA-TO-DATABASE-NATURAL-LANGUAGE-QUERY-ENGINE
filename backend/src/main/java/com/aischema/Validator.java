@@ -5,12 +5,14 @@ import com.aischema.SchemaDefinition.Column;
 import com.aischema.SchemaDefinition.ColumnType;
 import com.aischema.SchemaDefinition.Table;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import tools.jackson.databind.exc.InvalidFormatException;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
@@ -60,12 +62,7 @@ public class Validator {
             return List.of("Unknown field '" + upe.getPropertyName() + "'. Please remove or fix this field name.");
         }
         if (e instanceof InvalidFormatException ife && ife.getTargetType() == ColumnType.class) {
-            StringBuilder allowed = new StringBuilder();
-            for (ColumnType ct : ColumnType.values()) {
-                if (!allowed.isEmpty())
-                    allowed.append(", ");
-                allowed.append(ct.name());
-            }
+            String allowed = Arrays.stream(ColumnType.values()).map(Enum::name).collect(Collectors.joining(", "));
             return List.of("Invalid column type '" + ife.getValue() + "'. Allowed types are: " + allowed + ".");
         }
         return List.of("The schema could not be read. Please check the JSON format and field names.");
@@ -91,9 +88,15 @@ public class Validator {
                 errors.add("Duplicate table name '" + table.name() + "'. Every table must have a unique name.");
             }
         }
+        Set<String> connected = new HashSet<>();
         for (Table table : tables)
-            validateTable(table, tableMap, errors);
-        checkConnectivity(tables, tableMap, errors);
+            validateTable(table, tableMap, connected, errors);
+        for (Table table : tables) {
+            if (!connected.contains(table.name())) {
+                errors.add("Table '" + table.name()
+                        + "' is disconnected. Every table must be linked to at least one other table via a foreign key.");
+            }
+        }
         return errors;
     }
 
@@ -148,7 +151,8 @@ public class Validator {
      * Validates one table's name, columns, primary key, types, foreign keys, and
      * allowed values.
      */
-    private static void validateTable(Table table, Map<String, Table> tableMap, List<String> errors) {
+    private static void validateTable(Table table, Map<String, Table> tableMap, Set<String> connected,
+            List<String> errors) {
         String tableName = table.name();
         validateIdentifier("Table", tableName, errors);
         if (table.columns().isEmpty()) {
@@ -173,7 +177,7 @@ public class Validator {
                     errors.add("Primary key '" + colPath + "' must not also be a foreign key.");
             }
             validateTypeConstraints(colPath, col, errors);
-            validateForeignKey(colPath, col, tableMap, errors);
+            validateForeignKey(tableName, colPath, col, tableMap, connected, errors);
             validateAllowedValues(colPath, col, errors);
         }
         if (pkCount != 1)
@@ -214,8 +218,8 @@ public class Validator {
      * Validates foreign_key format, target table/column existence, PK target, and
      * type match.
      */
-    private static void validateForeignKey(String colPath, Column col, Map<String, Table> tableMap,
-            List<String> errors) {
+    private static void validateForeignKey(String tableName, String colPath, Column col,
+            Map<String, Table> tableMap, Set<String> connected, List<String> errors) {
         if (col.foreignKey() == null)
             return;
         String[] parts = col.foreignKey().split("\\.", -1);
@@ -230,6 +234,10 @@ public class Validator {
                     + col.foreignKey() + "'.");
             return;
         }
+        if (!parts[0].equals(tableName)) {
+            connected.add(tableName);
+            connected.add(parts[0]);
+        }
         Column targetCol = null;
         for (Column c : targetTable.columns()) {
             if (c.name().equals(parts[1])) {
@@ -242,8 +250,7 @@ public class Validator {
                     + "'.");
             return;
         }
-        Column targetPk = findPrimaryKey(targetTable);
-        if (targetPk == null || !targetPk.name().equals(parts[1]))
+        if (!Boolean.TRUE.equals(targetCol.primaryKey()))
             errors.add("Column '" + colPath + "' foreign_key '" + col.foreignKey()
                     + "' must reference the primary key of table '" + parts[0] + "'.");
         if (col.type() != targetCol.type())
@@ -278,38 +285,5 @@ public class Validator {
                         + col.length() + ".");
             }
         }
-    }
-
-    /**
-     * Ensures every table is linked to at least one other table via a foreign key.
-     */
-    private static void checkConnectivity(List<Table> tables, Map<String, Table> tableMap, List<String> errors) {
-        Set<String> connected = new HashSet<>();
-        for (Table table : tables) {
-            for (Column col : table.columns()) {
-                if (col.foreignKey() == null)
-                    continue;
-                String[] parts = col.foreignKey().split("\\.", -1);
-                if (parts.length == 2 && tableMap.containsKey(parts[0]) && !parts[0].equals(table.name())) {
-                    connected.add(table.name());
-                    connected.add(parts[0]);
-                }
-            }
-        }
-        for (Table table : tables) {
-            if (!connected.contains(table.name())) {
-                errors.add("Table '" + table.name()
-                        + "' is disconnected. Every table must be linked to at least one other table via a foreign key.");
-            }
-        }
-    }
-
-    /** Returns the first primary key column in a table, or null if none exists. */
-    private static Column findPrimaryKey(Table table) {
-        for (Column col : table.columns()) {
-            if (Boolean.TRUE.equals(col.primaryKey()))
-                return col;
-        }
-        return null;
     }
 }

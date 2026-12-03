@@ -1,24 +1,24 @@
 {
   "tables" : [
     {
-      "name" : "patients",
+      "name" : "books",
       "columns" : [
         {
-          "name" : "patient_id",
+          "name" : "book_id",
           "type" : "INTEGER",
           "length" : null,
           "precision" : null,
           "scale" : null,
           "primary_key" : true,
           "nullable" : false,
-          "unique" : false,
+          "unique" : true,
           "foreign_key" : null,
           "allowed_values" : null
         },
         {
-          "name" : "first_name",
+          "name" : "title",
           "type" : "VARCHAR",
-          "length" : 50,
+          "length" : 255,
           "precision" : null,
           "scale" : null,
           "primary_key" : false,
@@ -28,156 +28,9 @@
           "allowed_values" : null
         },
         {
-          "name" : "last_name",
+          "name" : "isbn",
           "type" : "VARCHAR",
-          "length" : 50,
-          "precision" : null,
-          "scale" : null,
-          "primary_key" : false,
-          "nullable" : false,
-          "unique" : false,
-          "foreign_key" : null,
-          "allowed_values" : null
-        },
-        {
-          "name" : "date_of_birth",
-          "type" : "DATE",
-          "length" : null,
-          "precision" : null,
-          "scale" : null,
-          "primary_key" : false,
-          "nullable" : false,
-          "unique" : false,
-          "foreign_key" : null,
-          "allowed_values" : null
-        },
-        {
-          "name" : "gender",
-          "type" : "VARCHAR",
-          "length" : 20,
-          "precision" : null,
-          "scale" : null,
-          "primary_key" : false,
-          "nullable" : false,
-          "unique" : false,
-          "foreign_key" : null,
-          "allowed_values" : [
-            "Male",
-            "Female",
-            "Other"
-          ]
-        },
-        {
-          "name" : "phone_number",
-          "type" : "VARCHAR",
-          "length" : 20,
-          "precision" : null,
-          "scale" : null,
-          "primary_key" : false,
-          "nullable" : false,
-          "unique" : false,
-          "foreign_key" : null,
-          "allowed_values" : null
-        },
-        {
-          "name" : "email",
-          "type" : "VARCHAR",
-          "length" : 100,
-          "precision" : null,
-          "scale" : null,
-          "primary_key" : false,
-          "nullable" : true,
-          "unique" : false,
-          "foreign_key" : null,
-          "allowed_values" : null
-        },
-        {
-          "name" : "created_at",
-          "type" : "TIMESTAMP",
-          "length" : null,
-          "precision" : null,
-          "scale" : null,
-          "primary_key" : false,
-          "nullable" : false,
-          "unique" : false,
-          "foreign_key" : null,
-          "allowed_values" : null
-        }
-      ]
-    },
-    {
-      "name" : "doctors",
-      "columns" : [
-        {
-          "name" : "doctor_id",
-          "type" : "INTEGER",
-          "length" : null,
-          "precision" : null,
-          "scale" : null,
-          "primary_key" : true,
-          "nullable" : false,
-          "unique" : false,
-          "foreign_key" : null,
-          "allowed_values" : null
-        },
-        {
-          "name" : "first_name",
-          "type" : "VARCHAR",
-          "length" : 50,
-          "precision" : null,
-          "scale" : null,
-          "primary_key" : false,
-          "nullable" : false,
-          "unique" : false,
-          "foreign_key" : null,
-          "allowed_values" : null
-        },
-        {
-          "name" : "last_name",
-          "type" : "VARCHAR",
-          "length" : 50,
-          "precision" : null,
-          "scale" : null,
-          "primary_key" : false,
-          "nullable" : false,
-          "unique" : false,
-          "foreign_key" : null,
-          "allowed_values" : null
-        },
-        {
-          "name" : "specialization",
-          "type" : "VARCHAR",
-          "length" : 50,
-          "precision" : null,
-          "scale" : null,
-          "primary_key" : false,
-          "nullable" : false,
-          "unique" : false,
-          "foreign_key" : null,
-          "allowed_values" : [
-            "Cardiology",
-            "Neurology",
-            "Pediatrics",
-            "Orthopedics",
-            "General"
-          ]
-        },
-        {
-          "name" : "phone_number",
-          "type" : "VARCHAR",
-          "length" : 20,
-          "precision" : null,
-          "scale" : null,
-          "primary_key" : false,
-          "nullable" : false,
-          "unique" : false,
-          "foreign_key" : null,
-          "allowed_values" : null
-        },
-        {
-          "name" : "email",
-          "type" : "VARCHAR",
-          "length" : 100,
+          "length" : 13,
           "precision" : null,
           "scale" : null,
           "primary_key" : false,
@@ -187,7 +40,119 @@
           "allowed_values" : null
         },
         {
-          "name" : "hire_date",
+          "name" : "published_year",
+          "type" : "INTEGER",
+          "length" : null,
+          "precision" : null,
+          "scale" : null,
+          "primary_key" : false,
+          "nullable" : true,
+          "unique" : false,
+          "foreign_key" : null,
+          "allowed_values" : null
+        },
+        {
+          "name" : "category",
+          "type" : "VARCHAR",
+          "length" : 50,
+          "precision" : null,
+          "scale" : null,
+          "primary_key" : false,
+          "nullable" : true,
+          "unique" : false,
+          "foreign_key" : null,
+          "allowed_values" : [
+            "fiction",
+            "nonfiction",
+            "science",
+            "history",
+            "art",
+            "technology"
+          ]
+        },
+        {
+          "name" : "available_copies",
+          "type" : "INTEGER",
+          "length" : null,
+          "precision" : null,
+          "scale" : null,
+          "primary_key" : false,
+          "nullable" : false,
+          "unique" : false,
+          "foreign_key" : null,
+          "allowed_values" : null
+        }
+      ]
+    },
+    {
+      "name" : "members",
+      "columns" : [
+        {
+          "name" : "member_id",
+          "type" : "INTEGER",
+          "length" : null,
+          "precision" : null,
+          "scale" : null,
+          "primary_key" : true,
+          "nullable" : false,
+          "unique" : true,
+          "foreign_key" : null,
+          "allowed_values" : null
+        },
+        {
+          "name" : "first_name",
+          "type" : "VARCHAR",
+          "length" : 100,
+          "precision" : null,
+          "scale" : null,
+          "primary_key" : false,
+          "nullable" : false,
+          "unique" : false,
+          "foreign_key" : null,
+          "allowed_values" : null
+        },
+        {
+          "name" : "last_name",
+          "type" : "VARCHAR",
+          "length" : 100,
+          "precision" : null,
+          "scale" : null,
+          "primary_key" : false,
+          "nullable" : false,
+          "unique" : false,
+          "foreign_key" : null,
+          "allowed_values" : null
+        },
+        {
+          "name" : "email",
+          "type" : "VARCHAR",
+          "length" : 150,
+          "precision" : null,
+          "scale" : null,
+          "primary_key" : false,
+          "nullable" : false,
+          "unique" : true,
+          "foreign_key" : null,
+          "allowed_values" : null
+        },
+        {
+          "name" : "membership_type",
+          "type" : "VARCHAR",
+          "length" : 20,
+          "precision" : null,
+          "scale" : null,
+          "primary_key" : false,
+          "nullable" : false,
+          "unique" : false,
+          "foreign_key" : null,
+          "allowed_values" : [
+            "student",
+            "teacher",
+            "staff"
+          ]
+        },
+        {
+          "name" : "joined_date",
           "type" : "DATE",
           "length" : null,
           "precision" : null,
@@ -201,52 +166,76 @@
       ]
     },
     {
-      "name" : "appointments",
+      "name" : "loans",
       "columns" : [
         {
-          "name" : "appointment_id",
+          "name" : "loan_id",
           "type" : "INTEGER",
           "length" : null,
           "precision" : null,
           "scale" : null,
           "primary_key" : true,
           "nullable" : false,
+          "unique" : true,
+          "foreign_key" : null,
+          "allowed_values" : null
+        },
+        {
+          "name" : "book_id",
+          "type" : "INTEGER",
+          "length" : null,
+          "precision" : null,
+          "scale" : null,
+          "primary_key" : false,
+          "nullable" : false,
+          "unique" : false,
+          "foreign_key" : "books.book_id",
+          "allowed_values" : null
+        },
+        {
+          "name" : "member_id",
+          "type" : "INTEGER",
+          "length" : null,
+          "precision" : null,
+          "scale" : null,
+          "primary_key" : false,
+          "nullable" : false,
+          "unique" : false,
+          "foreign_key" : "members.member_id",
+          "allowed_values" : null
+        },
+        {
+          "name" : "loan_date",
+          "type" : "DATE",
+          "length" : null,
+          "precision" : null,
+          "scale" : null,
+          "primary_key" : false,
+          "nullable" : false,
           "unique" : false,
           "foreign_key" : null,
           "allowed_values" : null
         },
         {
-          "name" : "patient_id",
-          "type" : "INTEGER",
+          "name" : "due_date",
+          "type" : "DATE",
           "length" : null,
           "precision" : null,
           "scale" : null,
           "primary_key" : false,
           "nullable" : false,
           "unique" : false,
-          "foreign_key" : "patients.patient_id",
+          "foreign_key" : null,
           "allowed_values" : null
         },
         {
-          "name" : "doctor_id",
-          "type" : "INTEGER",
+          "name" : "return_date",
+          "type" : "DATE",
           "length" : null,
           "precision" : null,
           "scale" : null,
           "primary_key" : false,
-          "nullable" : false,
-          "unique" : false,
-          "foreign_key" : "doctors.doctor_id",
-          "allowed_values" : null
-        },
-        {
-          "name" : "appointment_datetime",
-          "type" : "TIMESTAMP",
-          "length" : null,
-          "precision" : null,
-          "scale" : null,
-          "primary_key" : false,
-          "nullable" : false,
+          "nullable" : true,
           "unique" : false,
           "foreign_key" : null,
           "allowed_values" : null
@@ -254,7 +243,7 @@
         {
           "name" : "status",
           "type" : "VARCHAR",
-          "length" : 20,
+          "length" : 15,
           "precision" : null,
           "scale" : null,
           "primary_key" : false,
@@ -262,30 +251,46 @@
           "unique" : false,
           "foreign_key" : null,
           "allowed_values" : [
-            "Scheduled",
-            "Completed",
-            "Cancelled",
-            "No-Show"
+            "borrowed",
+            "returned",
+            "overdue"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "name" : "authors",
+      "columns" : [
         {
-          "name" : "reason_for_visit",
-          "type" : "TEXT",
+          "name" : "author_id",
+          "type" : "INTEGER",
           "length" : null,
           "precision" : null,
           "scale" : null,
+          "primary_key" : true,
+          "nullable" : false,
+          "unique" : true,
+          "foreign_key" : null,
+          "allowed_values" : null
+        },
+        {
+          "name" : "first_name",
+          "type" : "VARCHAR",
+          "length" : 100,
+          "precision" : null,
+          "scale" : null,
           "primary_key" : false,
-          "nullable" : true,
+          "nullable" : false,
           "unique" : false,
           "foreign_key" : null,
           "allowed_values" : null
         },
         {
-          "name" : "consultation_fee",
-          "type" : "NUMERIC",
-          "length" : null,
-          "precision" : 10,
-          "scale" : 2,
+          "name" : "last_name",
+          "type" : "VARCHAR",
+          "length" : 100,
+          "precision" : null,
+          "scale" : null,
           "primary_key" : false,
           "nullable" : false,
           "unique" : false,
@@ -295,66 +300,42 @@
       ]
     },
     {
-      "name" : "medical_records",
+      "name" : "book_authors",
       "columns" : [
         {
-          "name" : "record_id",
+          "name" : "book_author_id",
           "type" : "INTEGER",
           "length" : null,
           "precision" : null,
           "scale" : null,
           "primary_key" : true,
           "nullable" : false,
-          "unique" : false,
+          "unique" : true,
           "foreign_key" : null,
           "allowed_values" : null
         },
         {
-          "name" : "appointment_id",
+          "name" : "book_id",
           "type" : "INTEGER",
           "length" : null,
           "precision" : null,
           "scale" : null,
           "primary_key" : false,
           "nullable" : false,
-          "unique" : true,
-          "foreign_key" : "appointments.appointment_id",
+          "unique" : false,
+          "foreign_key" : "books.book_id",
           "allowed_values" : null
         },
         {
-          "name" : "diagnosis",
-          "type" : "TEXT",
+          "name" : "author_id",
+          "type" : "INTEGER",
           "length" : null,
           "precision" : null,
           "scale" : null,
           "primary_key" : false,
           "nullable" : false,
           "unique" : false,
-          "foreign_key" : null,
-          "allowed_values" : null
-        },
-        {
-          "name" : "prescription",
-          "type" : "TEXT",
-          "length" : null,
-          "precision" : null,
-          "scale" : null,
-          "primary_key" : false,
-          "nullable" : true,
-          "unique" : false,
-          "foreign_key" : null,
-          "allowed_values" : null
-        },
-        {
-          "name" : "record_date",
-          "type" : "DATE",
-          "length" : null,
-          "precision" : null,
-          "scale" : null,
-          "primary_key" : false,
-          "nullable" : false,
-          "unique" : false,
-          "foreign_key" : null,
+          "foreign_key" : "authors.author_id",
           "allowed_values" : null
         }
       ]

@@ -24,19 +24,19 @@ public class SchemaController {
 
     private static final Logger log = LoggerFactory.getLogger(SchemaController.class);
 
-    private final GeminiService geminiService;
+    private final GroqService groqService;
     private final int maxRetries;
     private final String frozenPath;
 
     /**
-     * Injects GeminiService and configuration values from application.properties.
+     * Injects GroqService and configuration values from application.properties.
      */
     public SchemaController(
-            GeminiService geminiService,
-            @Value("${gemini.max-retries}") int maxRetries,
+            GroqService groqService,
+            @Value("${groq.max-retries}") int maxRetries,
             @Value("${schema.frozen-path}") String frozenPath
     ) {
-        this.geminiService = geminiService;
+        this.groqService = groqService;
         this.maxRetries = maxRetries;
         this.frozenPath = frozenPath;
     }
@@ -46,14 +46,14 @@ public class SchemaController {
     public record FreezeRequest(@JsonProperty("schema_data") Map<String, Object> schemaData) {}
 
     /**
-     * Cleans the prompt, calls Gemini, validates the schema, and retries on errors.
+     * Cleans the prompt, calls Groq, validates the schema, and retries on errors.
      */
     public SchemaDefinition runSchemaGeneration(String userPrompt) {
         String formatted = Validator.cleanInput(userPrompt);
         List<String> previousErrors = null;
 
         for (int attempt = 0; attempt <= maxRetries; attempt++) {
-            String rawJson = geminiService.generateSchemaJson(formatted, previousErrors);
+            String rawJson = groqService.generateSchemaJson(formatted, previousErrors);
 
             SchemaDefinition schema;
             try {

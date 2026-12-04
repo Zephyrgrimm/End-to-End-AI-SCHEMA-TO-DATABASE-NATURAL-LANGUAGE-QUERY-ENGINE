@@ -1,4 +1,4 @@
-package com.aischema;
+package com.aischema.schemacreation;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;

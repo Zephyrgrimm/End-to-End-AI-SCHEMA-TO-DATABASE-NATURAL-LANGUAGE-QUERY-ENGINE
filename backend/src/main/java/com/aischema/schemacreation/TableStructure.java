@@ -1,4 +1,4 @@
-package com.aischema;
+package com.aischema.schemacreation;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
@@ -13,7 +13,7 @@ import tools.jackson.databind.json.JsonMapper;
  * JSON structure for a database schema, represented as Java records.
  * Reused by later phases when loading frozen_schema.json.
  */
-public record SchemaDefinition(
+public record TableStructure(
         @JsonProperty("tables") List<Table> tables) {
 
     /**
@@ -60,16 +60,16 @@ public record SchemaDefinition(
     /**
      * Parses a JSON string into a SchemaDefinition, rejecting unknown fields.
      */
-    public static SchemaDefinition fromJson(String text) {
-        return MAPPER.readValue(text, SchemaDefinition.class);
+    public static TableStructure fromJson(String text) {
+        return MAPPER.readValue(text, TableStructure.class);
     }
 
     /**
-     * Converts a raw map (e.g. from /freeze-schema) into a SchemaDefinition,
+     * Converts a raw map (e.g. from /freeze-schema) into a TableStructure,
      * rejecting unknown fields.
      */
-    public static SchemaDefinition fromMap(Map<String, Object> data) {
-        return MAPPER.convertValue(data, SchemaDefinition.class);
+    public static TableStructure fromMap(Map<String, Object> data) {
+        return MAPPER.convertValue(data, TableStructure.class);
     }
 
     /**
@@ -84,13 +84,13 @@ public record SchemaDefinition(
      * Returns a copy of this schema with unused size fields (length, precision,
      * scale) set to null.
      */
-    public SchemaDefinition clearUnusedSizes() {
+    public TableStructure clearUnusedSizes() {
         var cleanedTables = tables.stream().map(t -> new Table(t.name(), t.columns().stream().map(c -> new Column(
                 c.name(), c.type(),
                 c.type() == ColumnType.VARCHAR ? c.length() : null,
                 c.type() == ColumnType.NUMERIC ? c.precision() : null,
                 c.type() == ColumnType.NUMERIC ? c.scale() : null,
                 c.primaryKey(), c.nullable(), c.unique(), c.foreignKey(), c.allowedValues())).toList())).toList();
-        return new SchemaDefinition(cleanedTables);
+        return new TableStructure(cleanedTables);
     }
 }

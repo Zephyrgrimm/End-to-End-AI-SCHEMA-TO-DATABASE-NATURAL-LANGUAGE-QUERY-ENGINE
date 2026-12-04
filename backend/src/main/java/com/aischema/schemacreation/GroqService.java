@@ -1,6 +1,6 @@
-package com.aischema;
+package com.aischema.schemacreation;
 
-import com.aischema.ErrorHandling.AppException;
+import com.aischema.schemacreation.ErrorHandling.AppException;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -34,7 +34,7 @@ public class GroqService {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
-    // Keep this in sync with SchemaDefinition.java.
+    // Keep this in sync with TableStructure.java.
     private static final String RESPONSE_SCHEMA_JSON = """
             {
               "type": "object",

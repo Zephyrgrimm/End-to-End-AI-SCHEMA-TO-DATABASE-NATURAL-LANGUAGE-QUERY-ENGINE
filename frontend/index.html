@@ -86,30 +86,58 @@
             margin: 0.5rem 0 0;
             padding-left: 1.25rem;
         }
+        #phase2Section, #phase3Section {
+            margin-top: 1.25rem;
+            padding: 1rem;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            background: #fff;
+        }
+        #phase3Section {
+            border-style: dashed;
+            color: #4b5563;
+        }
+        .hidden {
+            display: none;
+        }
     </style>
 </head>
 <body>
     <h1>Prompt-to-Schema Generator (Phase 1)</h1>
     <p class="subtitle">Describe your application in plain English, generate a JSON database schema, edit if needed, then validate and freeze it.</p>
 
-    <label for="promptInput">Application Description</label>
-    <textarea id="promptInput" placeholder="An order management system with customers and orders"></textarea>
-    <button id="generateBtn" type="button">Generate Schema</button>
-
     <div id="statusBox" role="status" aria-live="polite">
         <div id="statusMessage"></div>
         <ul id="errorList"></ul>
     </div>
 
-    <label for="schemaOutput">Generated Schema (Editable JSON)</label>
-    <textarea id="schemaOutput" spellcheck="false" placeholder="Generated JSON schema will appear here..."></textarea>
-    <button id="freezeBtn" type="button">Validate and Freeze</button>
+    <div id="phase1Section">
+        <label for="promptInput">Application Description</label>
+        <textarea id="promptInput" placeholder="An order management system with customers and orders"></textarea>
+        <button id="generateBtn" type="button">Generate Schema</button>
+
+        <label for="schemaOutput">Generated Schema (Editable JSON)</label>
+        <textarea id="schemaOutput" spellcheck="false" placeholder="Generated JSON schema will appear here..."></textarea>
+        <button id="freezeBtn" type="button">Validate and Freeze</button>
+        <button id="retrySetupBtn" type="button" class="hidden">Retry database setup</button>
+    </div>
+
+    <div id="phase2Section" class="hidden">
+        <h2>Database ready</h2>
+        <ul id="tableCountsList"></ul>
+    </div>
+    <div id="phase3Section" class="hidden">Natural-language query interface (Phase 3) will appear here.</div>
 
     <script>
         const promptInput = document.getElementById("promptInput");
         const schemaOutput = document.getElementById("schemaOutput");
         const generateBtn = document.getElementById("generateBtn");
         const freezeBtn = document.getElementById("freezeBtn");
+        const retrySetupBtn = document.getElementById("retrySetupBtn");
+        const phase1Section = document.getElementById("phase1Section");
+        const phase2Section = document.getElementById("phase2Section");
+        const phase3Section = document.getElementById("phase3Section");
+        const tableCountsList = document.getElementById("tableCountsList");
         const statusBox = document.getElementById("statusBox");
         const statusMessage = document.getElementById("statusMessage");
         const errorList = document.getElementById("errorList");
@@ -117,6 +145,7 @@
         function setBusy(busy) {
             generateBtn.disabled = busy;
             freezeBtn.disabled = busy;
+            retrySetupBtn.disabled = busy;
         }
 
         function showStatus(type, message, errors) {
@@ -138,8 +167,8 @@
             try {
                 const res = await fetch(url, {
                     method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(payload)
+                    headers: payload ? { "Content-Type": "application/json" } : {},
+                    body: payload ? JSON.stringify(payload) : undefined
                 });
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
@@ -164,6 +193,26 @@
             }
         });
 
+        async function runDatabaseSetup() {
+            showStatus("info", "Schema frozen. Creating database tables...");
+            const setup = await postJson("/setup-database", null, "Database setup failed.");
+            if (!setup) {
+                retrySetupBtn.classList.remove("hidden");
+                return;
+            }
+            retrySetupBtn.classList.add("hidden");
+            phase1Section.classList.add("hidden");
+            tableCountsList.textContent = "";
+            for (const t of setup.tables || []) {
+                const li = document.createElement("li");
+                li.textContent = t.name + ": " + t.rows + " rows";
+                tableCountsList.appendChild(li);
+            }
+            phase2Section.classList.remove("hidden");
+            phase3Section.classList.remove("hidden");
+            showStatus("success", setup.message || "Database created and populated successfully.");
+        }
+
         freezeBtn.addEventListener("click", async () => {
             let parsedSchema;
             try {
@@ -175,9 +224,11 @@
             showStatus("info", "Validating and freezing\u2026");
             const data = await postJson("/freeze-schema", { schema_data: parsedSchema }, "Schema validation failed.");
             if (data) {
-                showStatus("success", data.message || "Schema frozen successfully.");
+                await runDatabaseSetup();
             }
         });
+
+        retrySetupBtn.addEventListener("click", runDatabaseSetup);
     </script>
 </body>
 </html>

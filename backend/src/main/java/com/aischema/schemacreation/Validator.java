@@ -1,9 +1,9 @@
-package com.aischema;
+package com.aischema.schemacreation;
 
-import com.aischema.ErrorHandling.AppException;
-import com.aischema.SchemaDefinition.Column;
-import com.aischema.SchemaDefinition.ColumnType;
-import com.aischema.SchemaDefinition.Table;
+import com.aischema.schemacreation.ErrorHandling.AppException;
+import com.aischema.schemacreation.TableStructure.Column;
+import com.aischema.schemacreation.TableStructure.ColumnType;
+import com.aischema.schemacreation.TableStructure.Table;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -23,6 +23,7 @@ public class Validator {
     private static final int MIN_INPUT_CHARS = 10;
     private static final int MAX_INPUT_CHARS = 2000;
     private static final int MAX_IDENTIFIER_LENGTH = 63;
+    private static final int MIN_UNIQUE_RECORDS = 50; // Phase 2 seeds 50-100 rows per table
     private static final Pattern IDENTIFIER_PATTERN = Pattern.compile("^[a-z][a-z0-9_]*$");
     private static final Pattern CONTROL_CHARS_PATTERN = Pattern.compile("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]");
     private static final Set<String> RESERVED_WORDS = Set.of(
@@ -69,10 +70,10 @@ public class Validator {
     }
 
     /**
-     * Validates a SchemaDefinition against required fields and all relational
+     * Validates a TableStructure against required fields and all relational
      * rules.
      */
-    public static List<String> validateSchema(SchemaDefinition schema) {
+    public static List<String> validateSchema(TableStructure schema) {
         List<String> requiredErrors = checkRequiredFields(schema);
         if (!requiredErrors.isEmpty())
             return requiredErrors;
@@ -103,7 +104,7 @@ public class Validator {
     /**
      * Check 0: ensures all mandatory fields are present before deeper checks run.
      */
-    private static List<String> checkRequiredFields(SchemaDefinition schema) {
+    private static List<String> checkRequiredFields(TableStructure schema) {
         List<String> errors = new ArrayList<>();
         if (schema == null || schema.tables() == null) {
             errors.add("Schema is missing the required field 'tables'.");
@@ -179,6 +180,18 @@ public class Validator {
             validateTypeConstraints(colPath, col, errors);
             validateForeignKey(tableName, colPath, col, tableMap, connected, errors);
             validateAllowedValues(colPath, col, errors);
+            if (Boolean.TRUE.equals(col.unique()) && !Boolean.TRUE.equals(col.primaryKey())) {
+                if (col.type() == ColumnType.BOOLEAN) {
+                    errors.add("Column '" + colPath
+                            + "' is a unique BOOLEAN, which can hold only 2 distinct values; each table gets at least "
+                            + MIN_UNIQUE_RECORDS + " records.");
+                }
+                if (col.allowedValues() != null && col.allowedValues().size() < MIN_UNIQUE_RECORDS) {
+                    errors.add("Column '" + colPath + "' is unique but has only " + col.allowedValues().size()
+                            + " allowed_values; a unique column needs at least " + MIN_UNIQUE_RECORDS
+                            + " distinct values because each table gets 50 to 100 records.");
+                }
+            }
         }
         if (pkCount != 1)
             errors.add("Table '" + tableName + "' must have exactly 1 primary key column (found " + pkCount + ").");

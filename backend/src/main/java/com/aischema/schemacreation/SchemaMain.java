@@ -1,6 +1,6 @@
-package com.aischema;
+package com.aischema.schemacreation;
 
-import com.aischema.ErrorHandling.AppException;
+import com.aischema.schemacreation.ErrorHandling.AppException;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -20,9 +20,9 @@ import org.springframework.web.bind.annotation.RestController;
  * REST endpoints and workflow coordinator for generating and freezing database schemas.
  */
 @RestController
-public class SchemaController {
+public class SchemaMain {
 
-    private static final Logger log = LoggerFactory.getLogger(SchemaController.class);
+    private static final Logger log = LoggerFactory.getLogger(SchemaMain.class);
 
     private final GroqService groqService;
     private final int maxRetries;
@@ -31,7 +31,7 @@ public class SchemaController {
     /**
      * Injects GroqService and configuration values from application.properties.
      */
-    public SchemaController(
+    public SchemaMain(
             GroqService groqService,
             @Value("${groq.max-retries}") int maxRetries,
             @Value("${schema.frozen-path}") String frozenPath
@@ -48,16 +48,16 @@ public class SchemaController {
     /**
      * Cleans the prompt, calls Groq, validates the schema, and retries on errors.
      */
-    public SchemaDefinition runSchemaGeneration(String userPrompt) {
+    public TableStructure runSchemaGeneration(String userPrompt) {
         String formatted = Validator.cleanInput(userPrompt);
         List<String> previousErrors = null;
 
         for (int attempt = 0; attempt <= maxRetries; attempt++) {
             String rawJson = groqService.generateSchemaJson(formatted, previousErrors);
 
-            SchemaDefinition schema;
+            TableStructure schema;
             try {
-                schema = SchemaDefinition.fromJson(rawJson);
+                schema = TableStructure.fromJson(rawJson);
             } catch (Exception e) {
                 log.warn("Attempt {} produced unparseable JSON: {}", attempt + 1, e.getMessage());
                 previousErrors = Validator.describeParseError(e);
@@ -85,9 +85,9 @@ public class SchemaController {
                     "Schema data is missing.", List.of("Request body must include 'schema_data'."));
         }
 
-        SchemaDefinition schema;
+        TableStructure schema;
         try {
-            schema = SchemaDefinition.fromMap(schemaData);
+            schema = TableStructure.fromMap(schemaData);
         } catch (Exception e) {
             log.warn("Failed to parse edited schema: {}", e.getMessage());
             throw new AppException(HttpStatus.UNPROCESSABLE_CONTENT,
@@ -100,7 +100,7 @@ public class SchemaController {
                     "The schema failed validation. Please fix the errors below and try again.", errors);
         }
 
-        SchemaDefinition cleaned = schema.clearUnusedSizes();
+        TableStructure cleaned = schema.clearUnusedSizes();
         try {
             Path target = Path.of(frozenPath);
             if (target.getParent() != null) {

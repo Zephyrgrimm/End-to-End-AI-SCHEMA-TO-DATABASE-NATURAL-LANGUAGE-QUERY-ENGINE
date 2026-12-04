@@ -62,12 +62,12 @@
           "unique" : false,
           "foreign_key" : null,
           "allowed_values" : [
-            "fiction",
-            "nonfiction",
-            "science",
-            "history",
-            "art",
-            "technology"
+            "Fiction",
+            "Non-Fiction",
+            "Science",
+            "History",
+            "Art",
+            "Technology"
           ]
         },
         {
@@ -136,23 +136,7 @@
           "allowed_values" : null
         },
         {
-          "name" : "membership_type",
-          "type" : "VARCHAR",
-          "length" : 20,
-          "precision" : null,
-          "scale" : null,
-          "primary_key" : false,
-          "nullable" : false,
-          "unique" : false,
-          "foreign_key" : null,
-          "allowed_values" : [
-            "student",
-            "teacher",
-            "staff"
-          ]
-        },
-        {
-          "name" : "joined_date",
+          "name" : "membership_start_date",
           "type" : "DATE",
           "length" : null,
           "precision" : null,
@@ -162,6 +146,22 @@
           "unique" : false,
           "foreign_key" : null,
           "allowed_values" : null
+        },
+        {
+          "name" : "status",
+          "type" : "VARCHAR",
+          "length" : 20,
+          "precision" : null,
+          "scale" : null,
+          "primary_key" : false,
+          "nullable" : false,
+          "unique" : false,
+          "foreign_key" : null,
+          "allowed_values" : [
+            "Active",
+            "Inactive",
+            "Suspended"
+          ]
         }
       ]
     },
@@ -251,9 +251,9 @@
           "unique" : false,
           "foreign_key" : null,
           "allowed_values" : [
-            "borrowed",
-            "returned",
-            "overdue"
+            "OnLoan",
+            "Returned",
+            "Overdue"
           ]
         }
       ]

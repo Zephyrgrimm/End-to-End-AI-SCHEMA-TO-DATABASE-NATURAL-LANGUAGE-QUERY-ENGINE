@@ -12,6 +12,8 @@ public record QueryResult(
         String message,
         String generatedSql,
         long llmMs,
+        long validationMs,
         long dbMs,
+        long otherMs,
         long totalMs) {
 }

@@ -86,12 +86,45 @@
             margin: 0.5rem 0 0;
             padding-left: 1.25rem;
         }
-        #phase2Section, #phase3Section {
+        #phase2Section, #explorerSection, #phase3Section {
             margin-top: 1.25rem;
             padding: 1rem;
             border: 1px solid #d1d5db;
             border-radius: 6px;
             background: #fff;
+        }
+        .explorer-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-bottom: 0.75rem;
+        }
+        .explorer-tab {
+            margin-top: 0;
+            padding: 0.4rem 0.85rem;
+            background: #f3f4f6;
+            color: #1f2937;
+            border: 1px solid #d1d5db;
+            font-size: 0.9rem;
+        }
+        .explorer-tab.active {
+            background: #2563eb;
+            color: #fff;
+            border-color: #2563eb;
+        }
+        #explorerStatus {
+            margin: 0.5rem 0;
+            color: #4b5563;
+            font-size: 0.9rem;
+        }
+        #explorerStatus.error {
+            color: #991b1b;
+        }
+        .timing-list {
+            margin: 0.35rem 0 0.75rem;
+            padding-left: 1.25rem;
+            color: #4b5563;
+            font-size: 0.9rem;
         }
         #phase3Section {
             color: #1f2937;
@@ -170,6 +203,21 @@
         <h2>Database ready</h2>
         <ul id="tableCountsList"></ul>
     </div>
+    <div id="explorerSection" class="hidden">
+        <h2>Database Explorer</h2>
+        <div id="explorerTables" class="explorer-tabs"></div>
+        <div id="explorerStatus"></div>
+        <div id="explorerDetails" class="hidden">
+            <h3 id="explorerTableTitle"></h3>
+            <div class="table-wrap">
+                <table id="explorerColumnsTable"></table>
+            </div>
+            <h4>First 10 records</h4>
+            <div class="table-wrap">
+                <table id="explorerPreviewTable"></table>
+            </div>
+        </div>
+    </div>
     <div id="phase3Section" class="hidden">
         <h2>Ask a question (Phase 3)</h2>
         <label for="questionInput">Natural-Language Question</label>
@@ -177,6 +225,7 @@
         <button id="queryBtn" type="button">Run Query</button>
         <div id="queryResultArea" class="hidden">
             <div id="queryMeta"></div>
+            <ul id="timingBreakdown" class="timing-list"></ul>
             <details>
                 <summary>Generated SQL</summary>
                 <pre id="generatedSql"></pre>
@@ -195,12 +244,20 @@
         const retrySetupBtn = document.getElementById("retrySetupBtn");
         const phase1Section = document.getElementById("phase1Section");
         const phase2Section = document.getElementById("phase2Section");
+        const explorerSection = document.getElementById("explorerSection");
+        const explorerTables = document.getElementById("explorerTables");
+        const explorerStatus = document.getElementById("explorerStatus");
+        const explorerDetails = document.getElementById("explorerDetails");
+        const explorerTableTitle = document.getElementById("explorerTableTitle");
+        const explorerColumnsTable = document.getElementById("explorerColumnsTable");
+        const explorerPreviewTable = document.getElementById("explorerPreviewTable");
         const phase3Section = document.getElementById("phase3Section");
         const tableCountsList = document.getElementById("tableCountsList");
         const questionInput = document.getElementById("questionInput");
         const queryBtn = document.getElementById("queryBtn");
         const queryResultArea = document.getElementById("queryResultArea");
         const queryMeta = document.getElementById("queryMeta");
+        const timingBreakdown = document.getElementById("timingBreakdown");
         const generatedSql = document.getElementById("generatedSql");
         const resultTable = document.getElementById("resultTable");
         const statusBox = document.getElementById("statusBox");
@@ -275,8 +332,103 @@
                 tableCountsList.appendChild(li);
             }
             phase2Section.classList.remove("hidden");
+            explorerSection.classList.remove("hidden");
             phase3Section.classList.remove("hidden");
             showStatus("success", setup.message || "Database created and populated successfully.");
+            await loadExplorerTables();
+        }
+
+        function renderTable(tableEl, columns, rows) {
+            tableEl.textContent = "";
+            const thead = document.createElement("thead");
+            const headRow = document.createElement("tr");
+            for (const col of columns || []) {
+                const th = document.createElement("th");
+                th.textContent = col;
+                headRow.appendChild(th);
+            }
+            thead.appendChild(headRow);
+            tableEl.appendChild(thead);
+
+            const tbody = document.createElement("tbody");
+            for (const row of rows || []) {
+                const tr = document.createElement("tr");
+                for (const cell of row) {
+                    const td = document.createElement("td");
+                    if (cell === null || cell === undefined) {
+                        td.textContent = "NULL";
+                        td.className = "null-cell";
+                    } else {
+                        td.textContent = String(cell);
+                    }
+                    tr.appendChild(td);
+                }
+                tbody.appendChild(tr);
+            }
+            tableEl.appendChild(tbody);
+        }
+
+        async function loadExplorerTables() {
+            explorerTables.textContent = "";
+            explorerDetails.classList.add("hidden");
+            explorerStatus.className = "";
+            explorerStatus.textContent = "Loading tables\u2026";
+            try {
+                const res = await fetch("/database-explorer/tables");
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    explorerStatus.className = "error";
+                    explorerStatus.textContent = data.detail || "Could not load tables.";
+                    return;
+                }
+                const tables = data.tables || [];
+                explorerStatus.textContent = tables.length ? "Select a table to inspect:" : "No tables found in app_data.";
+                for (const name of tables) {
+                    const btn = document.createElement("button");
+                    btn.type = "button";
+                    btn.className = "explorer-tab";
+                    btn.textContent = name;
+                    btn.addEventListener("click", () => selectExplorerTable(name, btn));
+                    explorerTables.appendChild(btn);
+                }
+            } catch {
+                explorerStatus.className = "error";
+                explorerStatus.textContent = "Could not reach the server to load tables.";
+            }
+        }
+
+        async function selectExplorerTable(name, activeBtn) {
+            for (const b of explorerTables.querySelectorAll("button")) {
+                b.classList.toggle("active", b === activeBtn);
+            }
+            explorerStatus.className = "";
+            explorerStatus.textContent = "Loading " + name + "\u2026";
+            explorerDetails.classList.add("hidden");
+            try {
+                const res = await fetch("/database-explorer/tables/" + encodeURIComponent(name));
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    explorerStatus.className = "error";
+                    explorerStatus.textContent = data.detail || "Could not load table details.";
+                    return;
+                }
+                explorerStatus.textContent = "";
+                explorerTableTitle.textContent = "Table: " + data.tableName;
+                const colRows = (data.columns || []).map(c => {
+                    const flags = [];
+                    if (c.primaryKey) flags.push("Primary Key");
+                    if (c.foreignKey) flags.push("Foreign Key -> " + c.foreignKey);
+                    if (!c.primaryKey) flags.push(c.nullable ? "Nullable" : "NOT NULL");
+                    if (c.unique && !c.primaryKey) flags.push("UNIQUE");
+                    return [c.name, c.type, flags.join(", ")];
+                });
+                renderTable(explorerColumnsTable, ["Column", "Type", "Constraints"], colRows);
+                renderTable(explorerPreviewTable, data.previewColumns || [], data.previewRows || []);
+                explorerDetails.classList.remove("hidden");
+            } catch {
+                explorerStatus.className = "error";
+                explorerStatus.textContent = "Could not reach the server to load table details.";
+            }
         }
 
         freezeBtn.addEventListener("click", async () => {
@@ -303,37 +455,20 @@
                 return;
             }
 
-            queryMeta.textContent = data.message + " \u2022 " + data.totalMs + " ms (LLM: "
-                    + data.llmMs + " ms, DB: " + data.dbMs + " ms)";
+            queryMeta.textContent = data.message + " \u2022 Total: " + data.totalMs + " ms";
+            timingBreakdown.textContent = "";
+            for (const item of [
+                ["LLM generation", data.llmMs],
+                ["SQL validation", data.validationMs],
+                ["Database execution", data.dbMs],
+                ["Other processing", data.otherMs]
+            ]) {
+                const li = document.createElement("li");
+                li.textContent = item[0] + ": " + item[1] + " ms";
+                timingBreakdown.appendChild(li);
+            }
             generatedSql.textContent = data.generatedSql || "";
-
-            resultTable.textContent = "";
-            const thead = document.createElement("thead");
-            const headRow = document.createElement("tr");
-            for (const col of data.columns || []) {
-                const th = document.createElement("th");
-                th.textContent = col;
-                headRow.appendChild(th);
-            }
-            thead.appendChild(headRow);
-            resultTable.appendChild(thead);
-
-            const tbody = document.createElement("tbody");
-            for (const row of data.rows || []) {
-                const tr = document.createElement("tr");
-                for (const cell of row) {
-                    const td = document.createElement("td");
-                    if (cell === null || cell === undefined) {
-                        td.textContent = "NULL";
-                        td.className = "null-cell";
-                    } else {
-                        td.textContent = String(cell);
-                    }
-                    tr.appendChild(td);
-                }
-                tbody.appendChild(tr);
-            }
-            resultTable.appendChild(tbody);
+            renderTable(resultTable, data.columns, data.rows);
 
             queryResultArea.classList.remove("hidden");
             showStatus("success", data.message);

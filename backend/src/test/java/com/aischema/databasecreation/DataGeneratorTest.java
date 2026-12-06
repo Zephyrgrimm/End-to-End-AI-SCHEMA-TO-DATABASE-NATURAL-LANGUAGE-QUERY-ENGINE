@@ -100,4 +100,31 @@ class DataGeneratorTest {
         assertEquals(422, ex.getStatus().value());
         assertTrue(ex.getErrors().stream().anyMatch(e -> e.contains("orders.status")));
     }
+
+    @Test
+    void notNullColumnsNeverReceiveNullWhileNullableColumnsCan() {
+        Table patients = new Table("patients", List.of(
+                col("patient_id", ColumnType.INTEGER, null, true, false, false, null, null),
+                col("gender", ColumnType.VARCHAR, 10, false, false, false, null, List.of("Male", "Female", "Other")),
+                col("phone", ColumnType.VARCHAR, 20, false, false, false, null, null),
+                col("address", ColumnType.TEXT, null, false, true, false, null, null)));
+        Table visits = new Table("visits", List.of(
+                col("visit_id", ColumnType.INTEGER, null, true, false, false, null, null),
+                col("patient_id", ColumnType.INTEGER, null, false, false, false, "patients.patient_id", null)));
+
+        TableStructure schema = new TableStructure(List.of(patients, visits));
+        DataGenerator gen = new DataGenerator(42L);
+        GeneratedData data = gen.generate(schema);
+        assertTrue(gen.validate(schema, data).isEmpty());
+
+        boolean sawNullAddress = false;
+        for (Object[] row : data.tables().get("patients").rows()) {
+            assertTrue(row[1] != null && List.of("Male", "Female", "Other").contains(row[1].toString()));
+            assertTrue(row[2] != null && !row[2].toString().isBlank());
+            if (row[3] == null) {
+                sawNullAddress = true;
+            }
+        }
+        assertTrue(sawNullAddress);
+    }
 }

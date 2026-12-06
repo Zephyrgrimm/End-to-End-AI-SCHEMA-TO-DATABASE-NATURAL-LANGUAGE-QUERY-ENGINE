@@ -16,6 +16,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,6 +44,22 @@ public class QueryExecutor {
             long totalRows,
             boolean truncated,
             String message) {}
+
+    /** Column metadata and constraints for Database Explorer. */
+    public record ColumnDetail(
+            String name,
+            String type,
+            boolean primaryKey,
+            boolean nullable,
+            boolean unique,
+            String foreignKey) {}
+
+    /** Table metadata and first-10-row preview for Database Explorer. */
+    public record TablePreview(
+            String tableName,
+            List<ColumnDetail> columns,
+            List<String> previewColumns,
+            List<List<Object>> previewRows) {}
 
     /** Injects JdbcTemplate, transaction manager, and query timeout. */
     public QueryExecutor(
@@ -140,6 +157,126 @@ public class QueryExecutor {
         } catch (Exception e) {
             throw mapSqlException(e);
         }
+    }
+
+    /** Returns all base table names in the app_data schema from PostgreSQL metadata. */
+    public List<String> listAppDataTables() {
+        try {
+            return readOnlyTx.execute(status -> jdbcTemplate.queryForList(
+                    "SELECT table_name FROM information_schema.tables WHERE table_schema = ? AND table_type = 'BASE TABLE' ORDER BY table_name",
+                    String.class,
+                    SQLConverter.SCHEMA_NAME));
+        } catch (Exception e) {
+            log.warn("Failed to list app_data tables: {}", e.getMessage());
+            throw new AppException(HttpStatus.CONFLICT,
+                    "Database not set up yet or PostgreSQL is unavailable.");
+        }
+    }
+
+    /** Returns column constraints and a 10-row preview for a validated app_data table. */
+    public TablePreview inspectTable(String tableName) {
+        List<String> validTables = listAppDataTables();
+        if (tableName == null || !validTables.contains(tableName)) {
+            throw new AppException(HttpStatus.NOT_FOUND,
+                    "Table does not exist in app_data.");
+        }
+
+        try {
+            return readOnlyTx.execute(status -> {
+                jdbcTemplate.execute("SET LOCAL statement_timeout = '" + timeoutSeconds + "s'");
+
+                Set<String> pkCols = new java.util.HashSet<>();
+                Set<String> uniqueCols = new java.util.HashSet<>();
+                Map<String, String> fkMap = new HashMap<>();
+                jdbcTemplate.query(
+                        """
+                        SELECT tc.constraint_type, kcu.column_name,
+                               ccu.table_name AS foreign_table, ccu.column_name AS foreign_column
+                        FROM information_schema.table_constraints tc
+                        JOIN information_schema.key_column_usage kcu
+                          ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema
+                        LEFT JOIN information_schema.constraint_column_usage ccu
+                          ON tc.constraint_name = ccu.constraint_name AND tc.constraint_schema = ccu.table_schema
+                        WHERE tc.table_schema = ? AND tc.table_name = ?
+                          AND tc.constraint_type IN ('PRIMARY KEY', 'UNIQUE', 'FOREIGN KEY')
+                        """,
+                        rs -> {
+                            String type = rs.getString("constraint_type");
+                            String col = rs.getString("column_name");
+                            if ("PRIMARY KEY".equals(type)) {
+                                pkCols.add(col);
+                            } else if ("UNIQUE".equals(type)) {
+                                uniqueCols.add(col);
+                            } else if ("FOREIGN KEY".equals(type)) {
+                                fkMap.put(col, rs.getString("foreign_table") + "." + rs.getString("foreign_column"));
+                            }
+                        },
+                        SQLConverter.SCHEMA_NAME, tableName);
+
+                List<ColumnDetail> columnDetails = jdbcTemplate.query(
+                        """
+                        SELECT column_name, data_type, character_maximum_length, numeric_precision, numeric_scale, is_nullable
+                        FROM information_schema.columns
+                        WHERE table_schema = ? AND table_name = ?
+                        ORDER BY ordinal_position
+                        """,
+                        (rs, rowNum) -> {
+                            String name = rs.getString("column_name");
+                            String formattedType = formatPgType(
+                                    rs.getString("data_type"),
+                                    (Integer) rs.getObject("character_maximum_length"),
+                                    (Integer) rs.getObject("numeric_precision"),
+                                    (Integer) rs.getObject("numeric_scale"));
+                            boolean nullable = "YES".equalsIgnoreCase(rs.getString("is_nullable"));
+                            return new ColumnDetail(name, formattedType, pkCols.contains(name),
+                                    nullable, uniqueCols.contains(name), fkMap.get(name));
+                        },
+                        SQLConverter.SCHEMA_NAME, tableName);
+
+                String previewSql = "SELECT * FROM " + SQLConverter.quote(SQLConverter.SCHEMA_NAME)
+                        + "." + SQLConverter.quote(tableName) + " LIMIT 10";
+                List<String> previewCols = new ArrayList<>();
+                List<List<Object>> previewRows = jdbcTemplate.query(previewSql, rs -> {
+                    ResultSetMetaData meta = rs.getMetaData();
+                    int colCount = meta.getColumnCount();
+                    for (int i = 1; i <= colCount; i++) {
+                        previewCols.add(meta.getColumnLabel(i));
+                    }
+                    List<List<Object>> rows = new ArrayList<>();
+                    while (rs.next()) {
+                        List<Object> row = new ArrayList<>(colCount);
+                        for (int i = 1; i <= colCount; i++) {
+                            row.add(toJsonFriendlyValue(rs.getObject(i)));
+                        }
+                        rows.add(row);
+                    }
+                    return rows;
+                });
+
+                return new TablePreview(tableName, columnDetails, previewCols,
+                        previewRows == null ? List.of() : previewRows);
+            });
+        } catch (AppException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("Failed to inspect table {}: {}", tableName, e.getMessage());
+            throw new AppException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Could not load table details.");
+        }
+    }
+
+    private static String formatPgType(String dataType, Integer charLen, Integer numPrec, Integer numScale) {
+        String lower = dataType == null ? "" : dataType.toLowerCase(Locale.ROOT);
+        if ("character varying".equals(lower)) {
+            return charLen != null ? "VARCHAR(" + charLen + ")" : "VARCHAR";
+        }
+        if ("numeric".equals(lower)) {
+            return (numPrec != null && numScale != null) ? "NUMERIC(" + numPrec + ", " + numScale + ")" : "NUMERIC";
+        }
+        if (lower.startsWith("timestamp")) {
+            return "TIMESTAMP";
+        }
+        return lower.toUpperCase(Locale.ROOT);
     }
 
     private static boolean matchesPostgresType(ColumnType expected, String pgType) {

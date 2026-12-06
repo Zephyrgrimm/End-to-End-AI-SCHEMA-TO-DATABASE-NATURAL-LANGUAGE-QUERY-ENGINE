@@ -29,7 +29,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-/** Generates, validates, and batch-inserts realistic sample data for a TableStructure. */
+/**
+ * Generates, validates, and batch-inserts realistic sample data for a
+ * TableStructure.
+ */
 @Component
 public class DataGenerator {
 
@@ -45,17 +48,22 @@ public class DataGenerator {
     private final long seed;
 
     /** Holds generated rows for one table. */
-    public record TableRows(List<String> columns, List<Object[]> rows) {}
+    public record TableRows(List<String> columns, List<Object[]> rows) {
+    }
 
     /** Holds generated rows for every table in insertion order. */
-    public record GeneratedData(Map<String, TableRows> tables) {}
+    public record GeneratedData(Map<String, TableRows> tables) {
+    }
 
     /** Injects the fixed random seed from application.properties. */
     public DataGenerator(@Value("${phase2.random-seed}") long seed) {
         this.seed = seed;
     }
 
-    /** Generates 50 to 100 realistic rows per table in memory without touching the database. */
+    /**
+     * Generates 50 to 100 realistic rows per table in memory without touching the
+     * database.
+     */
     public GeneratedData generate(TableStructure schema) {
         Random random = new Random(seed);
         Faker faker = new Faker(Locale.ENGLISH, random);
@@ -82,7 +90,10 @@ public class DataGenerator {
         return new GeneratedData(result);
     }
 
-    /** Validates generated data against row count, nullability, types, uniqueness, and FKs. */
+    /**
+     * Validates generated data against row count, nullability, types, uniqueness,
+     * and FKs.
+     */
     public List<String> validate(TableStructure schema, GeneratedData data) {
         List<String> errors = new ArrayList<>();
         Map<String, Integer> rowCounts = new HashMap<>();
@@ -159,7 +170,9 @@ public class DataGenerator {
         return errors;
     }
 
-    /** Batch-inserts all generated rows into PostgreSQL using parameterized INSERTs. */
+    /**
+     * Batch-inserts all generated rows into PostgreSQL using parameterized INSERTs.
+     */
     public void insertAll(JdbcTemplate jdbc, TableStructure schema, GeneratedData data) {
         for (Table table : schema.tables()) {
             TableRows tr = data.tables().get(table.name());
@@ -352,7 +365,8 @@ public class DataGenerator {
         boolean nullable = Boolean.TRUE.equals(col.nullable()) && !unique;
         Set<Object> seen = new HashSet<>();
 
-        // Prepare allowed_values so every value appears at least once when rowCount allows.
+        // Prepare allowed_values so every value appears at least once when rowCount
+        // allows.
         List<String> seededAllowed = null;
         if (col.allowedValues() != null) {
             seededAllowed = new ArrayList<>(rowCount);
@@ -472,26 +486,41 @@ public class DataGenerator {
 
     private String generateTextByName(String tableName, Column col, List<String> words, Random random, Faker faker) {
         String name = col.name().toLowerCase(Locale.ROOT);
-        if (words.contains("email")) return faker.internet().emailAddress();
-        if (hasAny(words, "phone", "mobile")) return faker.phoneNumber().cellPhone();
-        if (name.contains("first_name")) return faker.name().firstName();
-        if (name.contains("last_name")) return faker.name().lastName();
+        if (words.contains("email"))
+            return faker.internet().emailAddress();
+        if (hasAny(words, "phone", "mobile"))
+            return faker.phoneNumber().cellPhone();
+        if (name.contains("first_name"))
+            return faker.name().firstName();
+        if (name.contains("last_name"))
+            return faker.name().lastName();
         if (name.contains("full_name") || words.contains("name")) {
             return PERSON_TABLES.contains(tableName.toLowerCase(Locale.ROOT))
                     ? faker.name().fullName()
                     : faker.commerce().productName();
         }
-        if (words.contains("city")) return faker.address().city();
-        if (words.contains("country")) return faker.address().country();
-        if (words.contains("state")) return faker.address().state();
-        if (hasAny(words, "address", "street")) return faker.address().streetAddress();
-        if (hasAny(words, "zip", "postal")) return faker.address().zipCode();
-        if (words.contains("company")) return faker.company().name();
-        if (hasAny(words, "url", "website")) return faker.internet().url();
-        if (words.contains("username")) return faker.credentials().username();
-        if (words.contains("title")) return faker.book().title();
-        if (hasAny(words, "description", "notes", "comment", "summary")) return faker.lorem().sentence();
-        if (col.type() == ColumnType.TEXT) return faker.lorem().sentence();
+        if (words.contains("city"))
+            return faker.address().city();
+        if (words.contains("country"))
+            return faker.address().country();
+        if (words.contains("state"))
+            return faker.address().state();
+        if (hasAny(words, "address", "street"))
+            return faker.address().streetAddress();
+        if (hasAny(words, "zip", "postal"))
+            return faker.address().zipCode();
+        if (words.contains("company"))
+            return faker.company().name();
+        if (hasAny(words, "url", "website"))
+            return faker.internet().url();
+        if (words.contains("username"))
+            return faker.credentials().username();
+        if (words.contains("title"))
+            return faker.book().title();
+        if (hasAny(words, "description", "notes", "comment", "summary"))
+            return faker.lorem().sentence();
+        if (col.type() == ColumnType.TEXT)
+            return faker.lorem().sentence();
         return String.join(" ", faker.lorem().words(2 + random.nextInt(3)));
     }
 

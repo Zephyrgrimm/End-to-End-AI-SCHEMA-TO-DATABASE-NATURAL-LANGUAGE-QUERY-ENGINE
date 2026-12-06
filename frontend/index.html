@@ -94,8 +94,52 @@
             background: #fff;
         }
         #phase3Section {
-            border-style: dashed;
+            color: #1f2937;
+        }
+        #questionInput {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 0.65rem 0.75rem;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            font-size: 0.95rem;
+        }
+        #queryMeta {
+            margin: 0.75rem 0;
             color: #4b5563;
+            font-size: 0.9rem;
+        }
+        details {
+            margin: 0.75rem 0;
+        }
+        pre {
+            background: #f3f4f6;
+            padding: 0.75rem;
+            border-radius: 6px;
+            overflow-x: auto;
+            font-size: 0.85rem;
+        }
+        .table-wrap {
+            overflow-x: auto;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 0.5rem;
+            font-size: 0.9rem;
+        }
+        th, td {
+            border: 1px solid #e5e7eb;
+            padding: 0.45rem 0.6rem;
+            text-align: left;
+        }
+        th {
+            background: #f3f4f6;
+            font-weight: 600;
+        }
+        td.null-cell {
+            color: #9ca3af;
+            font-style: italic;
         }
         .hidden {
             display: none;
@@ -126,7 +170,22 @@
         <h2>Database ready</h2>
         <ul id="tableCountsList"></ul>
     </div>
-    <div id="phase3Section" class="hidden">Natural-language query interface (Phase 3) will appear here.</div>
+    <div id="phase3Section" class="hidden">
+        <h2>Ask a question (Phase 3)</h2>
+        <label for="questionInput">Natural-Language Question</label>
+        <input id="questionInput" type="text" placeholder="Show all customers or top 5 orders by total" />
+        <button id="queryBtn" type="button">Run Query</button>
+        <div id="queryResultArea" class="hidden">
+            <div id="queryMeta"></div>
+            <details>
+                <summary>Generated SQL</summary>
+                <pre id="generatedSql"></pre>
+            </details>
+            <div class="table-wrap">
+                <table id="resultTable"></table>
+            </div>
+        </div>
+    </div>
 
     <script>
         const promptInput = document.getElementById("promptInput");
@@ -138,6 +197,12 @@
         const phase2Section = document.getElementById("phase2Section");
         const phase3Section = document.getElementById("phase3Section");
         const tableCountsList = document.getElementById("tableCountsList");
+        const questionInput = document.getElementById("questionInput");
+        const queryBtn = document.getElementById("queryBtn");
+        const queryResultArea = document.getElementById("queryResultArea");
+        const queryMeta = document.getElementById("queryMeta");
+        const generatedSql = document.getElementById("generatedSql");
+        const resultTable = document.getElementById("resultTable");
         const statusBox = document.getElementById("statusBox");
         const statusMessage = document.getElementById("statusMessage");
         const errorList = document.getElementById("errorList");
@@ -146,6 +211,7 @@
             generateBtn.disabled = busy;
             freezeBtn.disabled = busy;
             retrySetupBtn.disabled = busy;
+            queryBtn.disabled = busy;
         }
 
         function showStatus(type, message, errors) {
@@ -229,6 +295,56 @@
         });
 
         retrySetupBtn.addEventListener("click", runDatabaseSetup);
+
+        async function runQuery() {
+            showStatus("info", "Translating question and running query\u2026");
+            const data = await postJson("/query", { question: questionInput.value }, "Query failed.");
+            if (!data) {
+                return;
+            }
+
+            queryMeta.textContent = data.message + " \u2022 " + data.totalMs + " ms (LLM: "
+                    + data.llmMs + " ms, DB: " + data.dbMs + " ms)";
+            generatedSql.textContent = data.generatedSql || "";
+
+            resultTable.textContent = "";
+            const thead = document.createElement("thead");
+            const headRow = document.createElement("tr");
+            for (const col of data.columns || []) {
+                const th = document.createElement("th");
+                th.textContent = col;
+                headRow.appendChild(th);
+            }
+            thead.appendChild(headRow);
+            resultTable.appendChild(thead);
+
+            const tbody = document.createElement("tbody");
+            for (const row of data.rows || []) {
+                const tr = document.createElement("tr");
+                for (const cell of row) {
+                    const td = document.createElement("td");
+                    if (cell === null || cell === undefined) {
+                        td.textContent = "NULL";
+                        td.className = "null-cell";
+                    } else {
+                        td.textContent = String(cell);
+                    }
+                    tr.appendChild(td);
+                }
+                tbody.appendChild(tr);
+            }
+            resultTable.appendChild(tbody);
+
+            queryResultArea.classList.remove("hidden");
+            showStatus("success", data.message);
+        }
+
+        queryBtn.addEventListener("click", runQuery);
+        questionInput.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+                runQuery();
+            }
+        });
     </script>
 </body>
 </html>

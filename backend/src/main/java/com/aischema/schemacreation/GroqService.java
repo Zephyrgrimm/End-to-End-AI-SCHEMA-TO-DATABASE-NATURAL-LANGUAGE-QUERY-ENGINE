@@ -104,14 +104,16 @@ public class GroqService {
         this.responseSchemaNode = MAPPER.readTree(RESPONSE_SCHEMA_JSON);
     }
 
-    /**
-     * Sends the formatted prompt and any previous errors to Groq and returns raw JSON text.
-     */
+    /** Sends the formatted prompt and any previous errors to Groq and returns raw JSON text. */
     public String generateSchemaJson(String formattedPrompt, List<String> previousErrors) {
-        HttpClient activeClient = getOrCreateClient();
-        String userContent = buildUserContent(formattedPrompt, previousErrors);
+        return callStructuredJson(systemPrompt, buildUserContent(formattedPrompt, previousErrors),
+                "database_schema", responseSchemaNode);
+    }
 
-        String requestBody = buildRequestBody(userContent);
+    /** Sends a system prompt, user message, and strict JSON schema to Groq and returns the content string. */
+    public String callStructuredJson(String sysPrompt, String userContent, String schemaName, JsonNode responseSchema) {
+        HttpClient activeClient = getOrCreateClient();
+        String requestBody = buildRequestBody(sysPrompt, userContent, schemaName, responseSchema);
         HttpRequest request = HttpRequest.newBuilder(CHAT_COMPLETIONS_URI)
                 .header("Authorization", "Bearer " + apiKey.trim())
                 .header("Content-Type", "application/json")
@@ -173,11 +175,11 @@ public class GroqService {
     /**
      * Builds the Chat Completions JSON request body with strict structured output.
      */
-    private String buildRequestBody(String userContent) {
+    private String buildRequestBody(String sysPrompt, String userContent, String schemaName, JsonNode responseSchema) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", model);
         body.put("messages", List.of(
-                Map.of("role", "system", "content", systemPrompt),
+                Map.of("role", "system", "content", sysPrompt),
                 Map.of("role", "user", "content", userContent)
         ));
         body.put("temperature", 0.2);
@@ -186,9 +188,9 @@ public class GroqService {
         body.put("response_format", Map.of(
                 "type", "json_schema",
                 "json_schema", Map.of(
-                        "name", "database_schema",
+                        "name", schemaName,
                         "strict", true,
-                        "schema", responseSchemaNode
+                        "schema", responseSchema
                 )
         ));
         return MAPPER.writeValueAsString(body);

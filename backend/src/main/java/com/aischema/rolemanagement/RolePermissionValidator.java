@@ -1,5 +1,6 @@
 package com.aischema.rolemanagement;
 
+import com.aischema.databasecreation.SQLConverter;
 import com.aischema.queryprocessing.SQLValidator.ValidatedSql;
 import com.aischema.rolemanagement.RoleStructure.RoleDefinition;
 import com.aischema.schemacreation.ErrorHandling.AppException;
@@ -196,13 +197,13 @@ public class RolePermissionValidator {
             }
             String alias = "rbac_" + i;
             String where = (innerCondition == null)
-                    ? quote(alias) + "." + quote(edge.toCol()) + " = " + demoId
-                    : quote(alias) + "." + quote(edge.toCol()) + " IN (" + innerCondition + ")";
+                    ? SQLConverter.quote(alias) + "." + SQLConverter.quote(edge.toCol()) + " = " + demoId
+                    : SQLConverter.quote(alias) + "." + SQLConverter.quote(edge.toCol()) + " IN (" + innerCondition + ")";
             if (i == path.size() - 2 && path.get(path.size() - 1).toTable().equals(idTable)) {
-                where = quote(alias) + "." + quote(path.get(path.size() - 1).fromCol()) + " = " + demoId;
+                where = SQLConverter.quote(alias) + "." + SQLConverter.quote(path.get(path.size() - 1).fromCol()) + " = " + demoId;
             }
-            String subSql = "SELECT " + quote(alias) + "." + quote(edge.fromCol())
-                    + " FROM " + quote("app_data") + "." + quote(edge.fromTable()) + " " + quote(alias)
+            String subSql = "SELECT " + SQLConverter.quote(alias) + "." + SQLConverter.quote(edge.fromCol())
+                    + " FROM " + SQLConverter.quote(SQLConverter.SCHEMA_NAME) + "." + SQLConverter.quote(edge.fromTable()) + " " + SQLConverter.quote(alias)
                     + " WHERE " + where;
             if (i == 0) {
                 return parseInPredicate(ref.qualifier(), edge.fromCol(), subSql);
@@ -214,7 +215,8 @@ public class RolePermissionValidator {
 
     private Expression parseInPredicate(String qualifier, String colName, String subSql) {
         try {
-            return CCJSqlParserUtil.parseCondExpression(quote(qualifier) + "." + quote(colName) + " IN (" + subSql + ")");
+            return CCJSqlParserUtil.parseCondExpression(
+                    SQLConverter.quote(qualifier) + "." + SQLConverter.quote(colName) + " IN (" + subSql + ")");
         } catch (Exception e) {
             throw forbidden("Failed to apply row-level security filter.");
         }
@@ -223,10 +225,27 @@ public class RolePermissionValidator {
     private EqualsTo equalsColId(String qualifier, String colName, long id) {
         EqualsTo eq = new EqualsTo();
         net.sf.jsqlparser.schema.Column col = new net.sf.jsqlparser.schema.Column(
-                new net.sf.jsqlparser.schema.Table(quote(qualifier)), quote(colName));
+                new net.sf.jsqlparser.schema.Table(SQLConverter.quote(qualifier)), SQLConverter.quote(colName));
         eq.setLeftExpression(col);
         eq.setRightExpression(new LongValue(id));
         return eq;
+    }
+
+    /** Returns all tables reachable from startTable via foreign-key edges in schema. */
+    static Set<String> reachableTables(TableStructure schema, String startTable) {
+        Map<String, List<FkEdge>> graph = buildFkGraph(schema);
+        Set<String> visited = new java.util.LinkedHashSet<>();
+        Queue<String> queue = new ArrayDeque<>();
+        visited.add(startTable);
+        queue.add(startTable);
+        while (!queue.isEmpty()) {
+            for (FkEdge edge : graph.getOrDefault(queue.poll(), List.of())) {
+                if (visited.add(edge.toTable())) {
+                    queue.add(edge.toTable());
+                }
+            }
+        }
+        return visited;
     }
 
     private List<FkEdge> shortestPath(String start, String target, Map<String, List<FkEdge>> graph) {
@@ -260,15 +279,7 @@ public class RolePermissionValidator {
         return null;
     }
 
-    private Map<String, List<FkEdge>> buildFkGraph(TableStructure schema) {
-        Map<String, String> pkByTable = new HashMap<>();
-        for (Table t : schema.tables()) {
-            for (Column c : t.columns()) {
-                if (Boolean.TRUE.equals(c.primaryKey())) {
-                    pkByTable.put(t.name(), c.name());
-                }
-            }
-        }
+    private static Map<String, List<FkEdge>> buildFkGraph(TableStructure schema) {
         Map<String, List<FkEdge>> graph = new HashMap<>();
         for (Table t : schema.tables()) {
             for (Column c : t.columns()) {
@@ -278,8 +289,7 @@ public class RolePermissionValidator {
                     String parentCol = parts[1];
                     graph.computeIfAbsent(t.name(), k -> new ArrayList<>())
                             .add(new FkEdge(t.name(), c.name(), parent, parentCol));
-                    String childPk = pkByTable.get(t.name());
-                    if (childPk != null) {
+                    if (t.primaryKey() != null) {
                         graph.computeIfAbsent(parent, k -> new ArrayList<>())
                                 .add(new FkEdge(parent, parentCol, t.name(), c.name()));
                     }
@@ -463,10 +473,6 @@ public class RolePermissionValidator {
             return raw.substring(1, raw.length() - 1).replace("\"\"", "\"");
         }
         return raw.toLowerCase(Locale.ROOT);
-    }
-
-    private static String quote(String ident) {
-        return "\"" + ident.replace("\"", "\"\"") + "\"";
     }
 
     private static AppException forbidden(String msg) {

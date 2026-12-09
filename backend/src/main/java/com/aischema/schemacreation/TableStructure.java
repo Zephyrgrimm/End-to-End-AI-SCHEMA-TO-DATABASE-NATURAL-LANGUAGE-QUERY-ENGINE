@@ -27,6 +27,10 @@ public record TableStructure(
     public record Table(
             @JsonProperty("name") String name,
             @JsonProperty("columns") List<Column> columns) {
+        /** Returns this table's primary key column name, or null if none exists. */
+        public String primaryKey() {
+            return columns.stream().filter(c -> Boolean.TRUE.equals(c.primaryKey())).map(Column::name).findFirst().orElse(null);
+        }
     }
 
     /**

@@ -2,6 +2,8 @@ package com.aischema.queryprocessing;
 
 import com.aischema.databasecreation.SQLConverter;
 import com.aischema.queryprocessing.SQLValidator.ValidatedSql;
+import com.aischema.rolemanagement.RolePermissionValidator;
+import com.aischema.rolemanagement.RoleStructure.RoleDefinition;
 import com.aischema.schemacreation.ErrorHandling.AppException;
 import com.aischema.schemacreation.TableStructure;
 import com.aischema.schemacreation.TableStructure.Column;
@@ -115,26 +117,7 @@ public class QueryExecutor {
                 jdbcTemplate.execute("SET LOCAL search_path = " + SQLConverter.SCHEMA_NAME);
 
                 List<String> columns = new ArrayList<>();
-                List<List<Object>> rows = jdbcTemplate.query(validated.executableSql(), rs -> {
-                    ResultSetMetaData meta = rs.getMetaData();
-                    int colCount = meta.getColumnCount();
-                    for (int i = 1; i <= colCount; i++) {
-                        columns.add(meta.getColumnLabel(i));
-                    }
-                    List<List<Object>> list = new ArrayList<>();
-                    while (rs.next()) {
-                        List<Object> row = new ArrayList<>(colCount);
-                        for (int i = 1; i <= colCount; i++) {
-                            row.add(toJsonFriendlyValue(rs.getObject(i)));
-                        }
-                        list.add(row);
-                    }
-                    return list;
-                });
-
-                if (rows == null) {
-                    rows = List.of();
-                }
+                List<List<Object>> rows = readRows(validated.executableSql(), columns);
 
                 int displayed = rows.size();
                 long total = displayed;
@@ -159,13 +142,20 @@ public class QueryExecutor {
         }
     }
 
-    /** Returns all base table names in the app_data schema from PostgreSQL metadata. */
-    public List<String> listAppDataTables() {
+    /** Returns base table names in app_data visible to the active role. */
+    public List<String> listAppDataTables(RoleDefinition role) {
         try {
-            return readOnlyTx.execute(status -> jdbcTemplate.queryForList(
+            List<String> all = readOnlyTx.execute(status -> jdbcTemplate.queryForList(
                     "SELECT table_name FROM information_schema.tables WHERE table_schema = ? AND table_type = 'BASE TABLE' ORDER BY table_name",
                     String.class,
                     SQLConverter.SCHEMA_NAME));
+            if (all == null) {
+                return List.of();
+            }
+            if (role == null || role.unrestricted()) {
+                return all;
+            }
+            return all.stream().filter(t -> role.allowedTables().contains(t)).toList();
         } catch (Exception e) {
             log.warn("Failed to list app_data tables: {}", e.getMessage());
             throw new AppException(HttpStatus.CONFLICT,
@@ -173,16 +163,22 @@ public class QueryExecutor {
         }
     }
 
-    /** Returns column constraints and a 10-row preview for a validated app_data table. */
-    public TablePreview inspectTable(String tableName) {
-        List<String> validTables = listAppDataTables();
-        if (tableName == null || !validTables.contains(tableName)) {
-            throw new AppException(HttpStatus.NOT_FOUND,
-                    "Table does not exist in app_data.");
+    /** Returns column constraints and a role-restricted 10-row preview for a validated app_data table. */
+    public TablePreview inspectTable(
+            String tableName, RoleDefinition role, RolePermissionValidator rpv, TableStructure schema) {
+        if (role != null && !role.unrestricted() && !role.allowedTables().contains(tableName)) {
+            throw new AppException(HttpStatus.FORBIDDEN,
+                    "Role '" + role.name() + "' does not have access to table '" + tableName + "'.");
         }
 
         try {
             return readOnlyTx.execute(status -> {
+                Integer exists = tableName == null ? 0 : jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = ? AND table_type = 'BASE TABLE' AND table_name = ?",
+                        Integer.class, SQLConverter.SCHEMA_NAME, tableName);
+                if (exists == null || exists == 0) {
+                    throw new AppException(HttpStatus.NOT_FOUND, "Table does not exist in app_data.");
+                }
                 jdbcTemplate.execute("SET LOCAL statement_timeout = '" + timeoutSeconds + "s'");
 
                 Set<String> pkCols = new java.util.HashSet<>();
@@ -233,28 +229,28 @@ public class QueryExecutor {
                         },
                         SQLConverter.SCHEMA_NAME, tableName);
 
-                String previewSql = "SELECT * FROM " + SQLConverter.quote(SQLConverter.SCHEMA_NAME)
-                        + "." + SQLConverter.quote(tableName) + " LIMIT 10";
-                List<String> previewCols = new ArrayList<>();
-                List<List<Object>> previewRows = jdbcTemplate.query(previewSql, rs -> {
-                    ResultSetMetaData meta = rs.getMetaData();
-                    int colCount = meta.getColumnCount();
-                    for (int i = 1; i <= colCount; i++) {
-                        previewCols.add(meta.getColumnLabel(i));
-                    }
-                    List<List<Object>> rows = new ArrayList<>();
-                    while (rs.next()) {
-                        List<Object> row = new ArrayList<>(colCount);
-                        for (int i = 1; i <= colCount; i++) {
-                            row.add(toJsonFriendlyValue(rs.getObject(i)));
-                        }
-                        rows.add(row);
-                    }
-                    return rows;
-                });
+                List<String> allowedCols = (role != null && role.allowedColumns() != null)
+                        ? role.allowedColumns().get(tableName)
+                        : null;
+                List<ColumnDetail> filteredDetails = allowedCols == null
+                        ? columnDetails
+                        : columnDetails.stream().filter(c -> allowedCols.contains(c.name())).toList();
 
-                return new TablePreview(tableName, columnDetails, previewCols,
-                        previewRows == null ? List.of() : previewRows);
+                String selectCols = filteredDetails.stream()
+                        .map(c -> SQLConverter.quote(c.name()))
+                        .collect(java.util.stream.Collectors.joining(", "));
+                if (selectCols.isEmpty()) {
+                    throw new AppException(HttpStatus.FORBIDDEN,
+                            "Role '" + role.name() + "' has no accessible columns in '" + tableName + "'.");
+                }
+                String previewSql = "SELECT " + selectCols + " FROM " + SQLConverter.quote(SQLConverter.SCHEMA_NAME)
+                        + "." + SQLConverter.quote(tableName) + " LIMIT 10";
+                if (role != null && rpv != null && schema != null) {
+                    previewSql = rpv.validatePermissions(previewSql, role, schema);
+                }
+                List<String> previewCols = new ArrayList<>();
+                List<List<Object>> previewRows = readRows(previewSql, previewCols);
+                return new TablePreview(tableName, filteredDetails, previewCols, previewRows);
             });
         } catch (AppException e) {
             throw e;
@@ -263,6 +259,26 @@ public class QueryExecutor {
             throw new AppException(HttpStatus.INTERNAL_SERVER_ERROR,
                     "Could not load table details.");
         }
+    }
+
+    private List<List<Object>> readRows(String sql, List<String> columnsOut) {
+        List<List<Object>> rows = jdbcTemplate.query(sql, rs -> {
+            ResultSetMetaData meta = rs.getMetaData();
+            int colCount = meta.getColumnCount();
+            for (int i = 1; i <= colCount; i++) {
+                columnsOut.add(meta.getColumnLabel(i));
+            }
+            List<List<Object>> list = new ArrayList<>();
+            while (rs.next()) {
+                List<Object> row = new ArrayList<>(colCount);
+                for (int i = 1; i <= colCount; i++) {
+                    row.add(toJsonFriendlyValue(rs.getObject(i)));
+                }
+                list.add(row);
+            }
+            return list;
+        });
+        return rows == null ? List.of() : rows;
     }
 
     private static String formatPgType(String dataType, Integer charLen, Integer numPrec, Integer numScale) {

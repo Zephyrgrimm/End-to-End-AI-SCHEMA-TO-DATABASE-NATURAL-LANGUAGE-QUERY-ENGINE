@@ -4,6 +4,9 @@ import com.aischema.databasecreation.SchemaConverter;
 import com.aischema.queryprocessing.QueryExecutor.ExecutionResult;
 import com.aischema.queryprocessing.QueryExecutor.TablePreview;
 import com.aischema.queryprocessing.SQLValidator.ValidatedSql;
+import com.aischema.rolemanagement.RoleController;
+import com.aischema.rolemanagement.RolePermissionValidator;
+import com.aischema.rolemanagement.RoleStructure.RoleDefinition;
 import com.aischema.schemacreation.ErrorHandling.AppException;
 import com.aischema.schemacreation.TableStructure;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -15,6 +18,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** REST endpoint and workflow for Phase 3 natural-language-to-SQL queries. */
@@ -29,22 +33,30 @@ public class QueryMain {
     private final SQLGenerator sqlGenerator;
     private final SQLValidator sqlValidator;
     private final QueryExecutor queryExecutor;
+    private final RoleController roleController;
+    private final RolePermissionValidator rolePermissionValidator;
 
-    public record QueryRequest(@JsonProperty("question") String question) {}
+    public record QueryRequest(
+            @JsonProperty("question") String question,
+            @JsonProperty("roleId") String roleId) {}
 
-    /** Injects schema loader, SQL generator, validator, and read-only executor. */
+    /** Injects schema loader, SQL generator, validators, role controller, and read-only executor. */
     public QueryMain(
             SchemaConverter schemaConverter,
             SQLGenerator sqlGenerator,
             SQLValidator sqlValidator,
-            QueryExecutor queryExecutor) {
+            QueryExecutor queryExecutor,
+            RoleController roleController,
+            RolePermissionValidator rolePermissionValidator) {
         this.schemaConverter = schemaConverter;
         this.sqlGenerator = sqlGenerator;
         this.sqlValidator = sqlValidator;
         this.queryExecutor = queryExecutor;
+        this.roleController = roleController;
+        this.rolePermissionValidator = rolePermissionValidator;
     }
 
-    /** Translates a plain-English question into validated SQL, runs it read-only, and returns results. */
+    /** Translates a plain-English question into validated, role-restricted SQL and executes it read-only. */
     @PostMapping("/query")
     public QueryResult query(@RequestBody QueryRequest request) {
         long totalStart = System.nanoTime();
@@ -52,17 +64,19 @@ public class QueryMain {
 
         TableStructure schema = schemaConverter.load();
         queryExecutor.verifyDatabaseReady(schema);
+        RoleDefinition role = roleController.requireValidRole(request == null ? null : request.roleId(), schema);
 
         long llmStart = System.nanoTime();
-        String rawSql = sqlGenerator.generateSql(cleaned, schema);
+        String rawSql = sqlGenerator.generateSql(cleaned, schema, role);
         long llmMs = (System.nanoTime() - llmStart) / 1_000_000L;
 
         long valStart = System.nanoTime();
         ValidatedSql validated = sqlValidator.validateAndRewrite(rawSql, schema);
+        ValidatedSql restricted = rolePermissionValidator.validatePermissions(validated, role, schema);
         long validationMs = (System.nanoTime() - valStart) / 1_000_000L;
 
         long dbStart = System.nanoTime();
-        ExecutionResult exec = queryExecutor.execute(validated);
+        ExecutionResult exec = queryExecutor.execute(restricted);
         long dbMs = (System.nanoTime() - dbStart) / 1_000_000L;
 
         long measuredSum = llmMs + validationMs + dbMs;
@@ -75,7 +89,7 @@ public class QueryMain {
                 exec.totalRows(),
                 exec.truncated(),
                 exec.message(),
-                validated.executableSql(),
+                restricted.executableSql(),
                 llmMs,
                 validationMs,
                 dbMs,
@@ -83,16 +97,22 @@ public class QueryMain {
                 totalMs);
     }
 
-    /** Lists all base tables created inside the app_data schema. */
+    /** Lists all base tables in app_data visible to the selected role. */
     @GetMapping("/database-explorer/tables")
-    public Map<String, List<String>> listTables() {
-        return Map.of("tables", queryExecutor.listAppDataTables());
+    public Map<String, List<String>> listTables(@RequestParam(required = false) String roleId) {
+        TableStructure schema = schemaConverter.load();
+        RoleDefinition role = roleController.requireValidRole(roleId, schema);
+        return Map.of("tables", queryExecutor.listAppDataTables(role));
     }
 
-    /** Returns column metadata, constraints, and first 10 rows for one app_data table. */
+    /** Returns role-restricted column metadata, constraints, and first 10 rows for one app_data table. */
     @GetMapping("/database-explorer/tables/{tableName}")
-    public TablePreview inspectTable(@PathVariable String tableName) {
-        return queryExecutor.inspectTable(tableName);
+    public TablePreview inspectTable(
+            @PathVariable String tableName,
+            @RequestParam(required = false) String roleId) {
+        TableStructure schema = schemaConverter.load();
+        RoleDefinition role = roleController.requireValidRole(roleId, schema);
+        return queryExecutor.inspectTable(tableName, role, rolePermissionValidator, schema);
     }
 
     private static String cleanQuestion(String raw) {

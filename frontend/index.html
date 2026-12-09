@@ -86,12 +86,45 @@
             margin: 0.5rem 0 0;
             padding-left: 1.25rem;
         }
-        #phase2Section, #explorerSection, #phase3Section {
+        #phase2Section, #roleSection, #explorerSection, #phase3Section {
             margin-top: 1.25rem;
             padding: 1rem;
             border: 1px solid #d1d5db;
             border-radius: 6px;
             background: #fff;
+        }
+        select {
+            padding: 0.5rem 0.75rem;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            font-size: 0.95rem;
+            background: #fff;
+        }
+        .role-desc {
+            margin: 0.6rem 0;
+            color: #374151;
+            font-size: 0.95rem;
+        }
+        .role-badge {
+            display: inline-block;
+            padding: 0.2rem 0.55rem;
+            border-radius: 4px;
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            color: #1e40af;
+            font-size: 0.85rem;
+            margin-right: 0.5rem;
+        }
+        #activeRoleBar {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+            margin-top: 1rem;
+            padding: 0.75rem 1rem;
+            background: #f3f4f6;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
         }
         .explorer-tabs {
             display: flex;
@@ -203,6 +236,19 @@
         <h2>Database ready</h2>
         <ul id="tableCountsList"></ul>
     </div>
+    <div id="roleSection" class="hidden">
+        <h2>Select Role (Phase 4)</h2>
+        <label for="roleSelect">Available Roles</label>
+        <select id="roleSelect"></select>
+        <div id="roleDescription" class="role-desc"></div>
+        <div id="roleIdentityBadge"></div>
+        <button id="continueRoleBtn" type="button">Continue to Query Interface</button>
+    </div>
+    <div id="activeRoleBar" class="hidden">
+        <strong>Active Role:</strong>
+        <select id="activeRoleSelect"></select>
+        <span id="activeRoleInfo" class="role-desc"></span>
+    </div>
     <div id="explorerSection" class="hidden">
         <h2>Database Explorer</h2>
         <div id="explorerTables" class="explorer-tabs"></div>
@@ -244,6 +290,14 @@
         const retrySetupBtn = document.getElementById("retrySetupBtn");
         const phase1Section = document.getElementById("phase1Section");
         const phase2Section = document.getElementById("phase2Section");
+        const roleSection = document.getElementById("roleSection");
+        const roleSelect = document.getElementById("roleSelect");
+        const roleDescription = document.getElementById("roleDescription");
+        const roleIdentityBadge = document.getElementById("roleIdentityBadge");
+        const continueRoleBtn = document.getElementById("continueRoleBtn");
+        const activeRoleBar = document.getElementById("activeRoleBar");
+        const activeRoleSelect = document.getElementById("activeRoleSelect");
+        const activeRoleInfo = document.getElementById("activeRoleInfo");
         const explorerSection = document.getElementById("explorerSection");
         const explorerTables = document.getElementById("explorerTables");
         const explorerStatus = document.getElementById("explorerStatus");
@@ -264,10 +318,14 @@
         const statusMessage = document.getElementById("statusMessage");
         const errorList = document.getElementById("errorList");
 
+        let availableRoles = [];
+        let selectedRoleId = "admin";
+
         function setBusy(busy) {
             generateBtn.disabled = busy;
             freezeBtn.disabled = busy;
             retrySetupBtn.disabled = busy;
+            continueRoleBtn.disabled = busy;
             queryBtn.disabled = busy;
         }
 
@@ -332,11 +390,82 @@
                 tableCountsList.appendChild(li);
             }
             phase2Section.classList.remove("hidden");
+            showStatus("info", "Database ready. Generating application roles\u2026");
+            await loadRoles();
+        }
+
+        function updateRoleDisplay() {
+            const role = availableRoles.find(r => r.id === selectedRoleId) || availableRoles[0];
+            if (!role) return;
+            roleSelect.value = role.id;
+            activeRoleSelect.value = role.id;
+            roleDescription.textContent = role.name + " (" + role.category + "): " + (role.description || "");
+            roleIdentityBadge.textContent = "";
+            const badge = document.createElement("span");
+            badge.className = "role-badge";
+            badge.textContent = role.unrestricted
+                    ? "Unrestricted read access"
+                    : "Scoped to " + role.identityTable + "." + role.identityColumn + " = " + role.demoIdentityId;
+            roleIdentityBadge.appendChild(badge);
+            activeRoleInfo.textContent = badge.textContent + " \u2014 " + (role.description || "");
+        }
+
+        async function loadRoles() {
+            const data = await postJson("/roles/generate", null, "Failed to generate roles.");
+            if (!data) {
+                return;
+            }
+            availableRoles = data.roles || [];
+            selectedRoleId = data.selectedRoleId || "admin";
+            roleSelect.textContent = "";
+            activeRoleSelect.textContent = "";
+            for (const r of availableRoles) {
+                for (const sel of [roleSelect, activeRoleSelect]) {
+                    const opt = document.createElement("option");
+                    opt.value = r.id;
+                    opt.textContent = r.name + (r.unrestricted ? " (Unrestricted)" : " (" + r.identityTable + " #" + r.demoIdentityId + ")");
+                    sel.appendChild(opt);
+                }
+            }
+            updateRoleDisplay();
+            roleSection.classList.remove("hidden");
+            showStatus("success", "Database created and roles generated. Select a role to continue.");
+        }
+
+        async function switchRole(newRoleId) {
+            const res = await postJson("/roles/select", { roleId: newRoleId }, "Failed to switch role.");
+            if (!res) {
+                updateRoleDisplay();
+                return;
+            }
+            selectedRoleId = res.selectedRoleId;
+            updateRoleDisplay();
+            queryResultArea.classList.add("hidden");
+            if (!explorerSection.classList.contains("hidden")) {
+                showStatus("info", "Switched role to " + (res.role ? res.role.name : selectedRoleId) + ".");
+                await loadExplorerTables();
+            }
+        }
+
+        roleSelect.addEventListener("change", () => {
+            selectedRoleId = roleSelect.value;
+            updateRoleDisplay();
+        });
+
+        activeRoleSelect.addEventListener("change", () => switchRole(activeRoleSelect.value));
+
+        continueRoleBtn.addEventListener("click", async () => {
+            const res = await postJson("/roles/select", { roleId: roleSelect.value }, "Failed to select role.");
+            if (!res) return;
+            selectedRoleId = res.selectedRoleId;
+            updateRoleDisplay();
+            roleSection.classList.add("hidden");
+            activeRoleBar.classList.remove("hidden");
             explorerSection.classList.remove("hidden");
             phase3Section.classList.remove("hidden");
-            showStatus("success", setup.message || "Database created and populated successfully.");
+            showStatus("success", "Active role: " + (res.role ? res.role.name : selectedRoleId));
             await loadExplorerTables();
-        }
+        });
 
         function renderTable(tableEl, columns, rows) {
             tableEl.textContent = "";
@@ -374,7 +503,7 @@
             explorerStatus.className = "";
             explorerStatus.textContent = "Loading tables\u2026";
             try {
-                const res = await fetch("/database-explorer/tables");
+                const res = await fetch("/database-explorer/tables?roleId=" + encodeURIComponent(selectedRoleId));
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
                     explorerStatus.className = "error";
@@ -405,7 +534,8 @@
             explorerStatus.textContent = "Loading " + name + "\u2026";
             explorerDetails.classList.add("hidden");
             try {
-                const res = await fetch("/database-explorer/tables/" + encodeURIComponent(name));
+                const res = await fetch("/database-explorer/tables/" + encodeURIComponent(name)
+                        + "?roleId=" + encodeURIComponent(selectedRoleId));
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
                     explorerStatus.className = "error";
@@ -450,7 +580,7 @@
 
         async function runQuery() {
             showStatus("info", "Translating question and running query\u2026");
-            const data = await postJson("/query", { question: questionInput.value }, "Query failed.");
+            const data = await postJson("/query", { question: questionInput.value, roleId: selectedRoleId }, "Query failed.");
             if (!data) {
                 return;
             }
